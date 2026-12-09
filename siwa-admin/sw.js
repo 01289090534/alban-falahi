@@ -25,7 +25,7 @@ self.addEventListener('notificationclick',event=>{
   event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{
     for(const client of list){
       const url=new URL(client.url);
-      if(url.origin===self.location.origin&&url.pathname.startsWith('/siwa-admin/'))return client.navigate(target).then(c=>c.focus());
+      if(url.origin===self.location.origin&&url.pathname.startsWith('/siwa-admin/'))return client.navigate(target).then(c=>c?c.focus():client.focus());
     }
     return self.clients.openWindow(target);
   }));
