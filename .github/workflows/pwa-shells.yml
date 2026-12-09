@@ -2,6 +2,8 @@ name: Install PWA shells
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'siwa-admin/**'
 permissions:
   contents: write
 jobs:
