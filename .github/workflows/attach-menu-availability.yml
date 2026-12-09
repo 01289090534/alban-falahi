@@ -2,6 +2,8 @@ name: Attach menu availability
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'siwa-admin/**'
 jobs:
   patch-menu:
     if: ${{ !contains(github.event.head_commit.message, '[menu-availability]') }}
