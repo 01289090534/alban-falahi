@@ -67,6 +67,11 @@ create unique index if not exists siwa_one_open_shift_per_employee
 create index if not exists siwa_shop_shifts_started_idx
   on public.siwa_shop_shifts(started_at desc);
 
+alter table public.siwa_orders
+  add column if not exists delivered_shift_id uuid references public.siwa_shop_shifts(id) on delete set null;
+create index if not exists siwa_orders_delivered_shift_idx
+  on public.siwa_orders(delivered_shift_id) where delivered_shift_id is not null;
+
 alter table public.siwa_order_status_history enable row level security;
 alter table public.siwa_shop_shifts enable row level security;
 revoke all on public.siwa_order_status_history from anon, authenticated;
