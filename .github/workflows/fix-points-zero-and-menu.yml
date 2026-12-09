@@ -2,6 +2,8 @@ name: Fix customer points zero
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'siwa-admin/**'
 permissions:
   contents: write
 jobs:
