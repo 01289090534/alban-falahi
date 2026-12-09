@@ -134,7 +134,7 @@ Deno.serve(async (req: Request) => {
       return json({success:true,shift:data});
     }
     if (action === 'list_shifts') {
-      const {data,error}=await db.from('siwa_shop_shifts').select('*').order('started_at',{ascending:false}).limit(100);
+      let q=db.from('siwa_shop_shifts').select('*').order('started_at',{ascending:false}).limit(100);if(access.role!=='admin')q=q.eq('employee_id',access.userId);const {data,error}=await q;
       if(error)return json({error:'تعذر تحميل أرشيف الورديات'},500);return json({success:true,shifts:data||[]});
     }
 
@@ -164,10 +164,12 @@ Deno.serve(async (req: Request) => {
       return json({success:true,category:data});
     }
     if (action === 'shipping_zones') {
+      if(access.role!=='admin')return json({error:'هذه الوظيفة متاحة لمدير النظام فقط'},403);
       const {data,error}=await db.from('siwa_shipping_zones').select('*').order('sort_order').order('governorate').order('area');
       if(error)return json({error:'تعذر تحميل مناطق الشحن'},500);return json({success:true,zones:data||[]});
     }
     if (action === 'save_shipping_zone') {
+      if(access.role!=='admin')return json({error:'هذه الوظيفة متاحة لمدير النظام فقط'},403);
       const id=body.id?String(body.id):'';
       const row:any={governorate:String(body.governorate||'').trim().slice(0,120),area:String(body.area||'').trim().slice(0,160),fee:Number(body.fee),free_delivery_threshold:body.free_delivery_threshold===''||body.free_delivery_threshold==null?null:Number(body.free_delivery_threshold),enabled:body.enabled!==false,sort_order:Number(body.sort_order||0),updated_at:new Date().toISOString()};
       if(!row.governorate||!Number.isFinite(row.fee)||row.fee<0||(row.free_delivery_threshold!==null&&(!Number.isFinite(row.free_delivery_threshold)||row.free_delivery_threshold<0)))return json({error:'راجع بيانات منطقة الشحن'},400);
@@ -175,6 +177,7 @@ Deno.serve(async (req: Request) => {
       const {data,error}=await q.select().maybeSingle();if(error)return json({error:'تعذر حفظ منطقة الشحن'},500);return json({success:true,zone:data});
     }
     if (action === 'delete_shipping_zone') {
+      if(access.role!=='admin')return json({error:'هذه الوظيفة متاحة لمدير النظام فقط'},403);
       if(!uuid(body.id))return json({error:'المنطقة غير صحيحة'},400);
       const {error}=await db.from('siwa_shipping_zones').delete().eq('id',body.id);if(error)return json({error:'تعذر حذف منطقة الشحن'},500);return json({success:true});
     }
