@@ -2,6 +2,8 @@ name: Patch shop background push
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'siwa-admin/**'
 permissions:
   contents: write
 jobs:
