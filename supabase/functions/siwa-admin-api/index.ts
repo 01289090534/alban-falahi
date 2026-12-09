@@ -33,10 +33,11 @@ async function authorize(req: Request) {
   if (!allowed) return { error: 'غير مصرح لك بدخول إدارة سيوانا', status: 403 } as const;
   return { userId: authData.user.id, role: 'smouha_staff' } as const;
 }
-async function shiftTotals(startedAt: string, endedAt: string) {
+async function shiftTotals(shiftId: string) {
+  // Each delivered order belongs to exactly one shift; time-window overlap cannot double-count it.
   const { data, error } = await db.from('siwa_orders')
     .select('id,total,payment_method,collection_status')
-    .eq('status','delivered').gte('delivered_at',startedAt).lte('delivered_at',endedAt);
+    .eq('status','delivered').eq('delivered_shift_id',shiftId);
   if (error) throw error;
   const rows = data || [];
   const cash = rows.filter((o:any)=>['cod','cash'].includes(o.payment_method || 'cod'));
@@ -88,7 +89,12 @@ Deno.serve(async (req: Request) => {
       if(!uuid(id))return json({error:'رقم الطلب غير صحيح'},400);
       const patch:any={updated_at:new Date().toISOString(),updated_by:access.userId};
       if(body.status!==undefined){const s=String(body.status);if(!statuses.has(s))return json({error:'حالة الطلب غير معتمدة'},400);patch.status=s;
-        const stamp=new Date().toISOString();if(s==='confirmed')patch.confirmed_at=stamp;if(s==='preparing')patch.preparing_at=stamp;if(s==='shipped')patch.shipped_at=stamp;if(s==='delivered')patch.delivered_at=stamp;}
+        const stamp=new Date().toISOString();if(s==='confirmed')patch.confirmed_at=stamp;if(s==='preparing')patch.preparing_at=stamp;if(s==='shipped')patch.shipped_at=stamp;if(s==='delivered'){
+          patch.delivered_at=stamp;
+          const {data:openShift,error:shiftError}=await db.from('siwa_shop_shifts').select('id').eq('employee_id',access.userId).eq('status','open').maybeSingle();
+          if(shiftError)return json({error:'تعذر ربط الطلب بالوردية الحالية'},500);
+          patch.delivered_shift_id=openShift?.id||null;
+        }}
       for(const k of ['shipping_company','tracking_number','shipping_notes','customer_notes'])if(body[k]!==undefined)patch[k]=String(body[k]||'').trim().slice(0,1000)||null;
       if(body.payment_method!==undefined){const v=String(body.payment_method);if(!paymentMethods.has(v))return json({error:'طريقة الدفع غير معتمدة'},400);patch.payment_method=v;}
       if(body.payment_status!==undefined){const v=String(body.payment_status);if(!paymentStatuses.has(v))return json({error:'حالة الدفع غير معتمدة'},400);patch.payment_status=v;}
@@ -115,7 +121,7 @@ Deno.serve(async (req: Request) => {
       const {data,error}=await db.from('siwa_shop_shifts').select('*').eq('employee_id',access.userId).eq('status','open').maybeSingle();
       if(error)return json({error:'تعذر تحميل الوردية'},500);
       if(!data)return json({success:true,shift:null,stats:null});
-      const stats=await shiftTotals(data.started_at,new Date().toISOString());
+      const stats=await shiftTotals(data.id);
       return json({success:true,shift:data,stats});
     }
     if (action === 'start_shift') {
@@ -127,7 +133,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'close_shift') {
       const {data:shift,error:se}=await db.from('siwa_shop_shifts').select('*').eq('employee_id',access.userId).eq('status','open').maybeSingle();
       if(se)return json({error:'تعذر قراءة الوردية'},500);if(!shift)return json({error:'لا توجد وردية مفتوحة'},404);
-      const now=new Date().toISOString(),stats=await shiftTotals(shift.started_at,now);
+      const now=new Date().toISOString(),stats=await shiftTotals(shift.id);
       const snapshot={...stats,employee_id:access.userId,started_at:shift.started_at,closed_at:now};
       const {data,error}=await db.from('siwa_shop_shifts').update({...stats,status:'closed',closed_at:now,snapshot,updated_at:now}).eq('id',shift.id).eq('status','open').select().maybeSingle();
       if(error)return json({error:'تعذر إغلاق الوردية'},500);if(!data)return json({error:'تم إغلاق الوردية بالفعل'},409);
