@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173f32">
+  <title>سيوانا | إدارة الطلبات</title>
+  <link rel="stylesheet" href="./siwa-admin.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-mark">س</div><div><strong>سيوانا</strong><small>إدارة الطلبات</small></div></div>
+      <div class="top-actions"><span id="who" class="who"></span><button id="logoutBtn" class="btn ghost hidden">تسجيل الخروج</button></div>
+    </header>
+
+    <section id="loginView" class="login-card">
+      <div class="eyebrow">SIWANA · OPERATIONS</div>
+      <h1>مرحباً بيك في إدارة سيوانا</h1>
+      <p class="muted">سجّل الدخول بنفس حساب برنامج ألبان فلاحي.</p>
+      <form id="loginForm">
+        <label for="phone">رقم الموبايل</label>
+        <input id="phone" name="phone" inputmode="tel" autocomplete="username" required placeholder="01xxxxxxxxx">
+        <label for="password">كلمة المرور</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="كلمة المرور">
+        <p id="loginError" class="error hidden"></p>
+        <button class="btn primary full" type="submit">تسجيل الدخول</button>
+      </form>
+      <p class="login-foot">الدخول متاح لمدير النظام وموظفي فرع سموحة فقط.</p>
+    </section>
+
+    <section id="dashboardView" class="hidden">
+      <div class="welcome">
+        <div><div class="eyebrow">لوحة التشغيل</div><h1>طلبات سيوانا</h1><p class="muted">متابعة وتجهيز وشحن طلبات المتجر.</p></div>
+        <button id="notifyBtn" class="btn outline">تفعيل التنبيه</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <section class="filters">
+        <input id="search" type="search" placeholder="ابحث برقم الطلب أو اسم العميل أو الهاتف">
+        <select id="statusFilter" aria-label="فلترة حسب الحالة">
+          <option value="all">كل الحالات</option>
+          <option value="new">جديد</option><option value="confirmed">تم التأكيد</option>
+          <option value="preparing">جاري التجهيز</option><option value="shipped">تم الشحن</option>
+          <option value="delivered">تم التسليم</option><option value="cancelled">ملغي</option>
+        </select>
+        <button id="refreshBtn" class="btn outline">تحديث</button>
+      </section>
+      <div class="list-heading"><strong>قائمة الطلبات</strong><span id="lastUpdated" class="muted"></span></div>
+      <div id="orders" class="orders"><div class="loading">جاري تحميل الطلبات...</div></div>
+    </section>
+    <div id="toast" class="toast" role="status"></div>
+  </main>
+  <script src="./siwa-admin.js"></script>
+</body>
+</html>
