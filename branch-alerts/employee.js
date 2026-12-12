@@ -5,7 +5,7 @@ const cfg={smoha:{id:'b1842f05-c352-4737-abf1-a33ff544d3e5',name:'سموحة'},a
 const branch=document.body.dataset.branch||'smoha',expected=cfg[branch]||cfg.smoha;
 let session=JSON.parse(localStorage.getItem('branch_alert_session_'+branch)||'null'),soundTimer=null,ctx=null;
 const soundPrefKey='branch_alert_sound_enabled_'+branch;
-let soundEnabled=localStorage.getItem(soundPrefKey)==='1';
+let soundEnabled=localStorage.getItem(soundPrefKey)==='1',lastSnapshot=null,polling=false;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function call(payload){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(payload)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'تعذر الاتصال');return d}
 function layout(html){$('app').innerHTML=html}
@@ -16,20 +16,30 @@ async function beep(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioC
 function startAlarm(){if(soundTimer)return;beep();soundTimer=setInterval(beep,12000)}
 function stopAlarm(){if(soundTimer)clearInterval(soundTimer);soundTimer=null}
 async function enablePush(){try{if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('المتصفح لا يدعم الإشعارات');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('لم يتم السماح بالإشعارات');const reg=await navigator.serviceWorker.register('/branch-alerts/sw.js',{scope:'/branch-alerts/'});const {public_key}=await call({action:'push_key'});let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(public_key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))});await call({action:'subscribe',subscription:sub.toJSON()});alert('تم تفعيل إشعارات الفرع على هذا الجهاز');}catch(e){alert(e.message)}}
-async function home(){
+async function home(isPoll=false){
+ if(isPoll&&polling)return; if(isPoll)polling=true;
+ const savedValues=isPoll?[...document.querySelectorAll('[data-item]')].map(x=>[x.dataset.item,x.value]):[];
  try{const d=await load();if(d.branch_id!==expected.id)throw Error('حساب الموظف لا يتبع الفرع المحدد');
  const alerts=d.alerts||[],lists=d.lists||[];
+ const snapshot=JSON.stringify({alerts:alerts.map(x=>x.id),lists:lists.map(x=>[x.id,x.submitted_at])});
+ const previous=lastSnapshot;lastSnapshot=snapshot;
+ if(isPoll&&snapshot===previous)return;
+ const oldListIds=new Set(previous?JSON.parse(previous).lists.map(x=>x[0]):[]);
+ const newLists=isPoll?lists.filter(x=>!oldListIds.has(x.id)):[];
  layout('<header><div><h1>🥛 ألبان فلاحي</h1><p>فرع '+expected.name+' — '+esc(session.user.full_name||'الموظف')+'</p></div><div class="head-actions"><button class="secondary" id="soundBtn">'+(soundEnabled?'الصوت مفعّل':'تفعيل صوت التنبيه')+'</button><button class="secondary" id="pushBtn">تفعيل إشعارات الموبايل</button><button class="secondary" id="refreshBtn">تحديث</button><button class="logout" id="logoutBtn">خروج</button></div></header>'+
  '<section class="panel"><h2>🔔 التنبيهات</h2>'+(alerts.length?alerts.map(x=>'<article class="alert"><h3>'+esc(x.branch_alerts?.title||'تنبيه')+'</h3><p>'+esc(x.branch_alerts?.body||'')+'</p><small>وصل '+new Date(x.scheduled_for).toLocaleString('ar-EG')+'</small><button class="ack" data-ack="'+x.id+'">استلام وإيقاف التنبيه</button></article>').join(''):'<p class="empty">لا توجد تنبيهات جديدة.</p>')+'</section>'+
  '<section class="panel"><h2>📋 قوائم المتابعة</h2>'+(lists.length?lists.map(r=>'<article class="checklist"><h3>'+esc(r.template_name)+'</h3><small>وصلت '+new Date(r.sent_at).toLocaleString('ar-EG')+'</small>'+(r.submitted_at?'<p class="done">تم إرسال الكميات بالفعل</p>':'<div class="items">'+(r.branch_checklist_run_items||[]).sort((a,b)=>a.sort_order-b.sort_order).map(i=>'<label class="item"><span>'+esc(i.item_name)+'</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="الكمية" data-item="'+i.id+'"></label>').join('')+'</div><button class="submit" data-submit="'+r.id+'">إرسال الكميات</button>')+'</article>').join(''):'<p class="empty">لا توجد قوائم متابعة حاليًا.</p>')+'</section>');
+ savedValues.forEach(([id,value])=>{const input=document.querySelector('[data-item="'+CSS.escape(id)+'"]');if(input)input.value=value});
+ if(newLists.length){document.title='🔔 قائمة متابعة جديدة - '+expected.name+' | ألبان فلاحي';if('vibrate'in navigator)navigator.vibrate([250,120,250]);if('Notification'in window&&Notification.permission==='granted')try{new Notification('قائمة متابعة جديدة - '+expected.name,{body:'وصلت قائمة جديدة، افتح صفحة المتابعة لإدخال الكميات.'})}catch{}if(soundEnabled)startAlarm()}
  $('soundBtn').onclick=()=>{soundEnabled=true;localStorage.setItem(soundPrefKey,'1');beep();startAlarm();$('soundBtn').textContent='الصوت مفعّل'};
  $('pushBtn').onclick=enablePush;$('refreshBtn').onclick=home;
  $('logoutBtn').onclick=()=>{stopAlarm();localStorage.removeItem('branch_alert_session_'+branch);session=null;login()};
  document.querySelectorAll('[data-ack]').forEach(btn=>btn.onclick=async()=>{try{await call({action:'ack_alert',run_id:btn.dataset.ack});stopAlarm();home()}catch(e){alert(e.message)}});
  document.querySelectorAll('[data-submit]').forEach(btn=>btn.onclick=async()=>{const inputs=[...btn.parentElement.querySelectorAll('[data-item]')];if(!inputs.length)return;const answers=inputs.map(x=>({id:x.dataset.item,quantity:x.value===''?NaN:Number(x.value)}));if(answers.some(x=>!Number.isFinite(x.quantity)||x.quantity<0)){alert('اكتب كمية صحيحة لكل بند');return}btn.disabled=true;try{await call({action:'submit_checklist',run_id:btn.dataset.submit,answers});alert('تم إرسال الكميات بنجاح');home()}catch(e){alert(e.message);btn.disabled=false}});
  if(alerts.length&&soundEnabled)startAlarm();
- }catch(e){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=home;$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}
+ }catch(e){if(!isPoll){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=home;$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}}finally{if(isPoll)polling=false}
 }
 if(!session)login();else home();
-// No automatic full-page refresh: preserve quantities while the employee is entering them.
+// Poll for new alerts/checklists without a page refresh; preserve any quantities already typed.
+setInterval(()=>{if(session)home(true)},15000);
 })();
