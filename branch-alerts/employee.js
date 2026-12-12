@@ -3,7 +3,7 @@ const SUPA='https://qxwvuxkbcghbkztjrzon.supabase.co',KEY='sb_publishable_JI9lC4
 const AUTH=SUPA+'/functions/v1/shop-auth',API=SUPA+'/functions/v1/branch-alerts';
 const cfg={smoha:{id:'b1842f05-c352-4737-abf1-a33ff544d3e5',name:'سموحة'},asafra:{id:'ca48bdde-6fb0-4ba6-b279-fbf980cae2df',name:'العصافرة'}};
 const branch=document.body.dataset.branch||'smoha',expected=cfg[branch]||cfg.smoha;
-let session=JSON.parse(localStorage.getItem('branch_alert_session_'+branch)||'null'),soundTimer=null,ctx=null;
+let session=JSON.parse(localStorage.getItem('branch_alert_session_'+branch)||'null'),soundTimer=null,ctx=null,alarmOscillator=null,alarmGain=null;
 const soundPrefKey='branch_alert_sound_enabled_'+branch;
 let soundEnabled=localStorage.getItem(soundPrefKey)==='1',lastSnapshot=null,polling=false;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,8 +13,8 @@ function login(){layout('<div class="login card"><h1>🥛 ألبان فلاحي<
 async function refresh(){if(!session?.refresh_token)return false;const r=await fetch(SUPA+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({refresh_token:session.refresh_token})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.access_token)return false;session={...session,...d};localStorage.setItem('branch_alert_session_'+branch,JSON.stringify(session));return true}
 async function load(){try{return await call({action:'employee_home'})}catch(e){if(String(e.message).includes('الجلسة')&&await refresh())return call({action:'employee_home'});throw e}}
 async function beep(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')await ctx.resume();if(ctx.state!=='running')return false;const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=880;g.gain.value=.12;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.28);return true}catch{return false}}
-function startAlarm(){if(soundTimer)return;beep();soundTimer=setInterval(beep,12000)}
-function stopAlarm(){if(soundTimer)clearInterval(soundTimer);soundTimer=null}
+function startAlarm(){if(alarmOscillator)return;try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();alarmOscillator=ctx.createOscillator();alarmGain=ctx.createGain();alarmOscillator.type='square';alarmOscillator.frequency.value=920;alarmGain.gain.value=.16;alarmOscillator.connect(alarmGain);alarmGain.connect(ctx.destination);alarmOscillator.start()}catch{alarmOscillator=null;alarmGain=null}}
+function stopAlarm(){if(soundTimer)clearInterval(soundTimer);soundTimer=null;if(alarmOscillator){try{alarmOscillator.stop()}catch{}try{alarmOscillator.disconnect();alarmGain?.disconnect()}catch{}}alarmOscillator=null;alarmGain=null}
 function showSoundGate(){
  if(document.getElementById('soundGate'))return;
  const gate=document.createElement('div');gate.id='soundGate';
