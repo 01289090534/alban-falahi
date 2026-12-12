@@ -29,5 +29,5 @@ async function home(){
  }catch(e){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=home;$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}
 }
 if(!session)login();else home();
-setInterval(()=>{if(session)home()},20000);
+// No automatic full-page refresh: preserve quantities while the employee is entering them.
 })();
