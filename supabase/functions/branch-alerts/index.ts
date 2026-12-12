@@ -22,7 +22,7 @@ async function pushBranch(branchId:string,title:string,body:string,tag:string,ur
  const {data:subs,error}=await db.from('shop_push_subscriptions').select('id,endpoint,p256dh,auth').eq('branch_id',branchId);
  if(error)throw error; let sent=0,failed=0;
  for(const s of subs||[]){try{await webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth}},JSON.stringify({title,body,tag,url:urlPath}),{TTL:300});sent++;}
- catch(e){failed++;const status=Number((e as any)?.statusCode||0);if(status===404||status===410)await db.from('shop_push_subscriptions').delete().eq('id',s.id);}}
+ catch(e){failed++;const status=Number((e as any)?.statusCode||0);console.error('branch push delivery failed',{branchId,status,message:String((e as any)?.body|| (e as any)?.message||e)});if(status===404||status===410)await db.from('shop_push_subscriptions').delete().eq('id',s.id);}}
  return {sent,failed};
 }
 async function adminAction(a:any,action:string){
@@ -55,13 +55,13 @@ Deno.serve(async req=>{
    const part=(t:string)=>parts.find(p=>p.type===t)?.value||'';
    const localDate=part('year')+'-'+part('month')+'-'+part('day'), localTime=part('hour')+':'+part('minute');
    const {data:due,error}=await db.from('branch_alerts').select('*').eq('is_active',true).eq('schedule_time',localTime);
-   if(error)throw error;let created=0,reminded=0;
+   if(error)throw error;let created=0,reminded=0;const pushResults:any[]=[];
    for(const al of due||[]){
     if(al.schedule_date&&al.schedule_date!==localDate)continue;
     const runAt=new Date(now);runAt.setSeconds(0,0);
     const {data:run,error:re}=await db.from('branch_alert_runs').insert({alert_id:al.id,branch_id:al.branch_id,scheduled_for:runAt.toISOString()}).select().maybeSingle();
     if(re){if(!String(re.code||'').includes('23505'))console.error(re);continue;}
-    created++; await pushBranch(al.branch_id,'🔔 '+al.title,al.body,'branch-alert-'+run.id);
+    created++; const push=await pushBranch(al.branch_id,'🔔 '+al.title,al.body,'branch-alert-'+run.id);pushResults.push({branch_id:al.branch_id,run_id:run.id,...push});
     if(!al.repeat_daily)await db.from('branch_alerts').update({is_active:false,updated_at:now.toISOString()}).eq('id',al.id);
    }
    const cutoff=new Date(now.getTime()-5*60*1000).toISOString();
@@ -74,12 +74,12 @@ Deno.serve(async req=>{
     const acked=new Set((acks||[]).map((x:any)=>x.user_id));
     if(ids.some((id:string)=>!acked.has(id))){
      const al=(run as any).branch_alerts||{};
-     await pushBranch(run.branch_id,'تذكير: '+(al.title||'تنبيه الفرع'),al.body||'يرجى مراجعة التنبيه','branch-alert-reminder-'+run.id);
+     const push=await pushBranch(run.branch_id,'تذكير: '+(al.title||'تنبيه الفرع'),al.body||'يرجى مراجعة التنبيه','branch-alert-reminder-'+run.id);pushResults.push({branch_id:run.branch_id,run_id:run.id,reminder:true,...push});
      reminded++;
     }
     await db.from('branch_alert_runs').update({reminder_sent_at:now.toISOString()}).eq('id',run.id);
    }
-   return json({success:true,created,reminded});
+   return json({success:true,created,reminded,pushResults});
   }
   const a=await actor(req); if(!a)return json({error:'انتهت الجلسة أو الحساب غير مصرح'},401);
   if(['list_admin','save_alert','delete_alert','save_template','delete_template','send_checklist','list_runs'].includes(action)&&a.role.role!=='admin')return json({error:'هذه العملية لمدير النظام فقط'},403);
