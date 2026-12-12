@@ -15,6 +15,14 @@ async function load(){try{return await call({action:'employee_home'})}catch(e){i
 async function beep(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')await ctx.resume();if(ctx.state!=='running')return false;const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=880;g.gain.value=.12;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.28);return true}catch{return false}}
 function startAlarm(){if(soundTimer)return;beep();soundTimer=setInterval(beep,12000)}
 function stopAlarm(){if(soundTimer)clearInterval(soundTimer);soundTimer=null}
+function showSoundGate(){
+ if(document.getElementById('soundGate'))return;
+ const gate=document.createElement('div');gate.id='soundGate';
+ gate.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;cursor:pointer';
+ gate.innerHTML='<div style="max-width:390px;width:100%;background:#fff;border-radius:22px;padding:28px;text-align:center;box-shadow:0 18px 60px #0006;color:#172b24"><div style="font-size:54px">🔊</div><h2 style="margin:12px 0">تفعيل صوت التنبيهات</h2><p style="line-height:1.8;color:#66756e">اضغط في أي مكان لتفعيل الصوت وسماع تنبيهات الفرع.</p><div style="background:#176b53;color:#fff;border-radius:12px;padding:14px;font-weight:bold">اضغط للتفعيل</div></div>';
+ const activate=async()=>{try{soundEnabled=true;localStorage.setItem(soundPrefKey,'1');await beep();if((document.querySelectorAll('.alert').length)>0)startAlarm();gate.remove()}catch{gate.remove()}};
+ gate.addEventListener('click',activate,{once:true});document.body.appendChild(gate);
+}
 async function enablePush(){try{if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('المتصفح لا يدعم الإشعارات');const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('لم يتم السماح بالإشعارات');const reg=await navigator.serviceWorker.register('/branch-alerts/sw.js',{scope:'/branch-alerts/'});const {public_key}=await call({action:'push_key'});let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(public_key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))});await call({action:'subscribe',subscription:sub.toJSON()});alert('تم تفعيل إشعارات الفرع على هذا الجهاز');}catch(e){alert(e.message)}}
 async function home(isPoll=false){
  if(isPoll&&polling)return; if(isPoll)polling=true;
@@ -43,6 +51,7 @@ async function home(isPoll=false){
  document.querySelectorAll('[data-ack]').forEach(btn=>btn.onclick=async()=>{try{await call({action:'ack_alert',run_id:btn.dataset.ack});stopAlarm();home()}catch(e){alert(e.message)}});
  document.querySelectorAll('[data-submit]').forEach(btn=>btn.onclick=async()=>{const inputs=[...btn.parentElement.querySelectorAll('[data-item]')];if(!inputs.length)return;const answers=inputs.map(x=>({id:x.dataset.item,quantity:x.value===''?NaN:Number(x.value)}));if(answers.some(x=>!Number.isFinite(x.quantity)||x.quantity<0)){alert('اكتب كمية صحيحة لكل بند');return}btn.disabled=true;try{await call({action:'submit_checklist',run_id:btn.dataset.submit,answers});alert('تم إرسال الكميات بنجاح');home()}catch(e){alert(e.message);btn.disabled=false}});
  if(alerts.length&&soundEnabled)startAlarm();
+ if(!isPoll)showSoundGate();
  }catch(e){if(!isPoll){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=home;$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}}finally{if(isPoll)polling=false}
 }
 if(!session)login();else home();
