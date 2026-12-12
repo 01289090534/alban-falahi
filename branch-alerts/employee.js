@@ -24,13 +24,16 @@ async function home(isPoll=false){
  const snapshot=JSON.stringify({alerts:alerts.map(x=>x.id),lists:lists.map(x=>[x.id,x.submitted_at])});
  const previous=lastSnapshot;lastSnapshot=snapshot;
  if(isPoll&&snapshot===previous)return;
- const oldListIds=new Set(previous?JSON.parse(previous).lists.map(x=>x[0]):[]);
+ const previousData=previous?JSON.parse(previous):{alerts:[],lists:[]};
+ const oldListIds=new Set(previousData.lists.map(x=>x[0]));
+ const oldAlertIds=new Set(previousData.alerts);
  const newLists=isPoll?lists.filter(x=>!oldListIds.has(x.id)):[];
+ const newAlerts=isPoll?alerts.filter(x=>!oldAlertIds.has(x.id)):[];
  layout('<header><div><h1>🥛 ألبان فلاحي</h1><p>فرع '+expected.name+' — '+esc(session.user.full_name||'الموظف')+'</p></div><div class="head-actions"><button class="secondary" id="soundBtn">'+(soundEnabled?'الصوت مفعّل':'تفعيل صوت التنبيه')+'</button><button class="secondary" id="pushBtn">تفعيل إشعارات الموبايل</button><button class="secondary" id="refreshBtn">تحديث</button><button class="logout" id="logoutBtn">خروج</button></div></header>'+
  '<section class="panel"><h2>🔔 التنبيهات</h2>'+(alerts.length?alerts.map(x=>'<article class="alert"><h3>'+esc(x.branch_alerts?.title||'تنبيه')+'</h3><p>'+esc(x.branch_alerts?.body||'')+'</p><small>وصل '+new Date(x.scheduled_for).toLocaleString('ar-EG')+'</small><button class="ack" data-ack="'+x.id+'">استلام وإيقاف التنبيه</button></article>').join(''):'<p class="empty">لا توجد تنبيهات جديدة.</p>')+'</section>'+
  '<section class="panel"><h2>📋 قوائم المتابعة</h2>'+(lists.length?lists.map(r=>'<article class="checklist"><h3>'+esc(r.template_name)+'</h3><small>وصلت '+new Date(r.sent_at).toLocaleString('ar-EG')+'</small>'+(r.submitted_at?'<p class="done">تم إرسال الكميات بالفعل</p>':'<div class="items">'+(r.branch_checklist_run_items||[]).sort((a,b)=>a.sort_order-b.sort_order).map(i=>'<label class="item"><span>'+esc(i.item_name)+'</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="الكمية" data-item="'+i.id+'"></label>').join('')+'</div><button class="submit" data-submit="'+r.id+'">إرسال الكميات</button>')+'</article>').join(''):'<p class="empty">لا توجد قوائم متابعة حاليًا.</p>')+'</section>');
  savedValues.forEach(([id,value])=>{const input=document.querySelector('[data-item="'+CSS.escape(id)+'"]');if(input)input.value=value});
- if(newLists.length){document.title='🔔 قائمة متابعة جديدة - '+expected.name+' | ألبان فلاحي';if('vibrate'in navigator)navigator.vibrate([250,120,250]);if('Notification'in window&&Notification.permission==='granted')try{new Notification('قائمة متابعة جديدة - '+expected.name,{body:'وصلت قائمة جديدة، افتح صفحة المتابعة لإدخال الكميات.'})}catch{}if(soundEnabled)startAlarm()}
+ if(newLists.length||newAlerts.length){document.title='🔔 لديك تحديث جديد - '+expected.name+' | ألبان فلاحي';if('vibrate'in navigator)navigator.vibrate([250,120,250]);if('Notification'in window&&Notification.permission==='granted')try{new Notification('قائمة متابعة جديدة - '+expected.name,{body:'وصلت قائمة جديدة، افتح صفحة المتابعة لإدخال الكميات.'})}catch{}if(soundEnabled)startAlarm()}
  $('soundBtn').onclick=()=>{soundEnabled=true;localStorage.setItem(soundPrefKey,'1');beep();startAlarm();$('soundBtn').textContent='الصوت مفعّل'};
  $('pushBtn').onclick=enablePush;$('refreshBtn').onclick=home;
  $('logoutBtn').onclick=()=>{stopAlarm();localStorage.removeItem('branch_alert_session_'+branch);session=null;login()};
