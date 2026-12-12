@@ -7,7 +7,11 @@ function shell(){document.body.innerHTML='<div class="app"><aside class="side"><
 function loading(){$('content').innerHTML='<div class="card">جارٍ التحميل...</div>'}async function render(){if(page==='dashboard')return dashboard();if(page==='orders')return orders();if(page==='branches')return branches();if(page==='products')return products();if(page==='main-categories')return typeof window.renderMainCategories==='function'?window.renderMainCategories():loading();if(page==='availability')return availability();if(page==='customers')return customers();if(page==='drivers')return typeof window.renderDriverManagement==='function'?window.renderDriverManagement():drivers();if(page==='employees')return employees();if(page==='offers')return offers();if(page==='settings')return settings();if(page==='reports')return reports();if(page==='notifications')return notifications();if(page==='meta-marketing')return typeof window.metaMarketing==='function'?window.metaMarketing():loading();if(page==='meta-catalog')return metaCatalog();if(page==='siwa')return siwa();if(page==='branchAlerts')return branchAlerts()}
 async function branchAlertCall(payload){
  const r=await fetch(SUPA+'/functions/v1/branch-alerts',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(payload)});
- const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'تعذر تنفيذ العملية');return d;
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok||d.error)throw Error(d.error||'تعذر تنفيذ العملية');
+ const writes=['save_alert','delete_alert','save_template','delete_template','send_checklist'];
+ if(writes.includes(payload.action)&&d.success!==true)throw Error('الخادم لم يؤكد نجاح العملية؛ لم نعرضها كعملية ناجحة. حدّث الصفحة وراجع سجل الإرسال.');
+ return d;
 }
 async function branchAlerts(){
  loading();
