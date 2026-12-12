@@ -46,14 +46,15 @@ async function home(isPoll=false){
  savedValues.forEach(([id,value])=>{const input=document.querySelector('[data-item="'+CSS.escape(id)+'"]');if(input)input.value=value});
  if(newLists.length||newAlerts.length){document.title='🔔 لديك تحديث جديد - '+expected.name+' | ألبان فلاحي';if('vibrate'in navigator)navigator.vibrate([250,120,250]);if('Notification'in window&&Notification.permission==='granted')try{new Notification('قائمة متابعة جديدة - '+expected.name,{body:'وصلت قائمة جديدة، افتح صفحة المتابعة لإدخال الكميات.'})}catch{}if(soundEnabled)startAlarm()}
  $('soundBtn').onclick=()=>{soundEnabled=true;localStorage.setItem(soundPrefKey,'1');beep();startAlarm();$('soundBtn').textContent='الصوت مفعّل'};
- $('pushBtn').onclick=enablePush;$('refreshBtn').onclick=home;
+ $('pushBtn').onclick=enablePush;$('refreshBtn').onclick=()=>home(false);
  $('logoutBtn').onclick=()=>{stopAlarm();localStorage.removeItem('branch_alert_session_'+branch);session=null;login()};
  document.querySelectorAll('[data-ack]').forEach(btn=>btn.onclick=async()=>{try{await call({action:'ack_alert',run_id:btn.dataset.ack});stopAlarm();home()}catch(e){alert(e.message)}});
  document.querySelectorAll('[data-submit]').forEach(btn=>btn.onclick=async()=>{const inputs=[...btn.parentElement.querySelectorAll('[data-item]')];if(!inputs.length)return;const answers=inputs.map(x=>({id:x.dataset.item,quantity:x.value===''?NaN:Number(x.value)}));if(answers.some(x=>!Number.isFinite(x.quantity)||x.quantity<0)){alert('اكتب كمية صحيحة لكل بند');return}btn.disabled=true;try{await call({action:'submit_checklist',run_id:btn.dataset.submit,answers});alert('تم إرسال الكميات بنجاح');home()}catch(e){alert(e.message);btn.disabled=false}});
  if(alerts.length&&soundEnabled)startAlarm();
- if(!isPoll)showSoundGate();
- }catch(e){if(!isPoll){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=home;$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}}finally{if(isPoll)polling=false}
+ 
+ }catch(e){if(!isPoll){layout('<div class="card"><h2>تعذر تحميل المتابعة</h2><p>'+esc(e.message)+'</p><button id="retry">إعادة المحاولة</button><button id="logoutBtn">خروج</button></div>');$('retry').onclick=()=>home(false);$('logoutBtn').onclick=()=>{localStorage.removeItem('branch_alert_session_'+branch);session=null;login()}}}finally{if(isPoll)polling=false}
 }
+showSoundGate();
 if(!session)login();else home();
 // Poll for new alerts/checklists without a page refresh; preserve any quantities already typed.
 setInterval(()=>{if(session)home(true)},15000);
