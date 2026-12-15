@@ -4,7 +4,7 @@ Status: source-only drafts on the feature branch. Neither function has been depl
 
 ## Added function sources
 
-- `customer-points-qr-issue`: verifies the customer's JWT, derives the customer row from `auth.uid()`, creates a 256-bit random token, hashes it with SHA-256, and returns the raw token once for QR rendering. It never accepts a customer ID from the client.
+- `customer-points-qr-issue`: verifies the customer's JWT, derives the customer row from `auth.uid()`, creates a 256-bit random token, hashes it with SHA-256, and renders a PNG QR data URL inside the Edge Function using the pinned `qrcode@1.5.4` npm package. It never accepts a customer ID from the client and never sends the token to a third-party QR image service. The raw token is not returned separately.
 - `customer-points-qr-redeem`: verifies the staff JWT and forwards the caller JWT to `redeem_customer_points_v2`. The database RPC performs role, branch, token, balance, idempotency, and single-use checks.
 
 Both sources use `verify_jwt=true` as the intended deployment setting and restrict browser CORS to `https://alban-falahi.pages.dev`. An approved preview origin must be added explicitly before browser testing against a preview deployment. CORS is not an authorization boundary; JWT and database checks remain mandatory.
@@ -21,7 +21,7 @@ The QR SQL draft was malformed in its previous revision. It has now been rewritt
 4. Review and approve the SQL draft and rollback.
 5. Apply the SQL migration in a controlled maintenance window.
 6. Deploy `customer-points-qr-issue` and `customer-points-qr-redeem` with JWT verification enabled.
-7. Build and test a local QR renderer in the customer account page. The raw token must remain in the browser/session only and must never be sent to a third-party QR image service.
+7. Verify the server-side QR PNG generation and the account-page countdown using a local Edge Runtime or controlled test deployment. Do not send the token to a third-party QR image service.
 8. Test customer token issuance and staff redemption using dedicated synthetic accounts.
 9. Test duplicate scans, concurrent requests, idempotent retries, branch mismatch, expired tokens, and insufficient balance.
 10. Verify read-back of function versions, grants, and audit records.
@@ -29,13 +29,15 @@ The QR SQL draft was malformed in its previous revision. It has now been rewritt
 
 ## Known limitations / explicit blockers
 
-- No real QR scanner UI or QR image renderer has been connected.
-- The customer account page does not yet call the issuance endpoint.
+- The customer account page now has a button-driven QR panel with a 90-second countdown and renewal action.
+- The QR image renderer is server-side in the Edge Function; the browser only displays the returned PNG data URL.
+- The customer account page calls the issuance endpoint, but the endpoint is not deployed and the required SQL has not been applied, so the QR button is not live yet.
 - No staff interface is wired to the redemption endpoint.
 - Preview-origin CORS must be configured for the exact approved preview host before preview browser testing.
 - Production issuance and redemption have not been tested. Local reference tests do not validate Postgres locking or Supabase Auth behavior.
 - The current legacy redemption RPC remains unchanged and its authenticated EXECUTE grant remains in place until a replacement is deployed and verified.
 - The new SQL is a draft and still requires local PostgreSQL validation.
+- The `qrcode` npm dependency and PNG output have not yet been checked with `deno check` or a local Supabase Edge Runtime.
 
 ## Safety boundary
 
