@@ -87,3 +87,12 @@ Do not apply a partial database migration or deploy a partial Edge Function upda
 - Idempotent duplicate refund behavior.
 - Checkout redemption cap after coupon/global discounts.
 
+
+
+## Security finding requiring priority handling
+
+- The current `redeem_customer_points(uuid, integer)` function is `SECURITY DEFINER` and has `EXECUTE` granted to `authenticated`, but its function body does not verify that `p_customer_id` belongs to `auth.uid()`.
+- This means an authenticated caller may be able to submit another customer's ID and insert a negative redemption row against that customer's ledger. The deployed `create-order` path uses the service-role client, but that does not remove the separately granted direct RPC surface.
+- This is a confirmed authorization gap in the function definition and grants; there is no evidence in this audit that it has been exploited.
+- The repair must make this RPC service-role-only if all legitimate callers can be moved behind the authenticated Edge Function, or add an in-function ownership check while preserving a separately authorized internal service-role path. Do not simply revoke grants until all callers and compatibility paths are accounted for.
+- Add a negative security test: an authenticated customer must not be able to redeem against a different customer's ID. Also test that the legitimate checkout service-role flow still works.
