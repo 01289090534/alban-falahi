@@ -96,6 +96,22 @@ async function awardCounterSale(event){
  }catch(e){statusBox.textContent=e.message;statusBox.className='status bad';button.disabled=false}
  finally{working=false}
 }
+async function awardCounterSale(event){
+ event.preventDefault();
+ if(working||!verifiedCustomerId)return;
+ const form=event.currentTarget,button=$('awardBtn'),box=$('awardStatus');
+ const invoiceNumber=$('invoiceNumber').value.trim(),invoiceAmount=Number($('invoiceAmount').value);
+ if(!invoiceNumber||!Number.isFinite(invoiceAmount)||invoiceAmount<=0){box.textContent='راجع رقم الفاتورة وقيمتها.';box.className='status bad';return}
+ working=true;button.disabled=true;box.textContent='جارٍ تسجيل الفاتورة...';box.className='status';
+ try{
+  const response=await fetch('https://qxwvuxkbcghbkztjrzon.supabase.co/functions/v1/customer-points-counter-sale',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({branch,customer_id:verifiedCustomerId,invoice_number:invoiceNumber,invoice_amount:invoiceAmount})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.success)throw new Error(data.error||'تعذر تسجيل الفاتورة');
+  form.innerHTML='<p class="ok status">تم تسجيل الفاتورة بنجاح ✓</p><p class="muted">قيمة الفاتورة: '+Number(data.invoice_amount).toLocaleString('ar-EG')+' جنيه</p><p class="muted">النقاط المضافة: <strong>'+Number(data.points_awarded).toLocaleString('ar-EG')+' نقطة</strong></p>';
+  status('تمت إضافة النقاط بنجاح','ok');
+ }catch(e){box.textContent=e.message;box.className='status bad';button.disabled=false}
+ finally{working=false}
+}
 async function start(){
  if(!selected||!session?.access_token){showAuthError('سجّل الدخول أولًا من صفحة متابعة الفرع على نفس الموبايل.');return}
  if(!window.ZXingBrowser?.BrowserQRCodeReader){status('تعذر تحميل قارئ QR. تحقق من الإنترنت ثم أعد تحميل الصفحة.','bad');return}
