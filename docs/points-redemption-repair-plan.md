@@ -66,3 +66,24 @@
 ## Release gate
 
 Do not apply a partial database migration or deploy a partial Edge Function update. The full migration, historical allocation backfill, redemption RPC, idempotent source-preserving refund RPC, account balance RPC, and all three affected Edge Function changes must be reviewed and tested together. No isolated staging Supabase project is currently available; production data must not be used as a test fixture.
+
+
+## Additional legacy RPC audit — 2026-12-15
+
+- The browser-side `menu-points.js` still contains a direct PostgREST call to `/rest/v1/rpc/create_customer_order`, so the legacy checkout path is still wired in the client source.
+- The database has three overloads of `create_customer_order`. The active full overload is `SECURITY DEFINER`, verifies `auth.uid()` maps to the requested customer, and writes a negative `redeem` row linked to the newly created order. However, its available-points calculation uses the same inverted-sign `CASE` expression and does not allocate redemptions to source earning lots.
+- A second shorter overload also calculates balance using the inverted-sign expression and inserts an unexpired negative `redeem` row. It does not apply coupon/global discount logic in the same way as the full overload.
+- The compatibility overload that accepts `_auth_access_token` is not itself `SECURITY DEFINER`; it delegates to the authenticated full overload. The token argument is not trusted by the function.
+- `get_customer_points_balance(uuid)` is `SECURITY DEFINER` but checks that `auth.uid()` owns the customer before returning data. Its balance arithmetic is still incorrect for negative `redeem` and reversal rows.
+- The legacy RPC grants include `PUBLIC`/anon execution on some overloads, but the SECURITY DEFINER checkout overloads enforce customer ownership through `auth.uid()`. Review and tighten grants only after enumerating all live callers and preserving authenticated compatibility.
+- The repository does not currently define a test runner. A zero-dependency Node built-in test file has therefore been added on the isolated Git branch `test/points-lot-allocation`, with `npm run test:points`. It tests the intended reference rules using synthetic data only; it does not execute SQL or contact Supabase, and is not a substitute for database integration tests.
+
+## Current offline reference test coverage
+
+- Program-first source priority, even when POS lots expire sooner.
+- Earliest expiry within each source and exclusion of expired lots.
+- Partial allocation bounded by eligible available points.
+- Exact source-lot restoration with original expiry metadata.
+- Idempotent duplicate refund behavior.
+- Checkout redemption cap after coupon/global discounts.
+
