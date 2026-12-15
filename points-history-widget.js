@@ -46,7 +46,7 @@
     if (!data?.success) return;
 
     const rows = Array.isArray(data.points_history) ? data.points_history : [];
-    const arabic = (n) => String(n).replace(/\\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[digit]);
+    const arabic = (n) => String(n).replace(/\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[digit]);
     const dateTime = (value) => {
       try {
         return new Date(value).toLocaleString("ar-EG", {
