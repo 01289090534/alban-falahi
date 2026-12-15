@@ -4,7 +4,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const url = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://alban-falahi.pages.dev",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization,content-type",
   "Access-Control-Allow-Methods": "POST,OPTIONS",
   "Content-Type": "application/json",
