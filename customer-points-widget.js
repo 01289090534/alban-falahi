@@ -32,7 +32,7 @@
       const value = Math.max(0, Number(p.value_egp ?? 0));
       const pointValue = Math.max(0, Number(p.point_value ?? 0.005));
       const expiring = Math.max(0, Number(p.expiring_soon_points ?? 0));
-      const arabic = (n) => String(n).replace(/\\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[digit]);
+      const arabic = (n) => String(n).replace(/\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[digit]);
       const pointsText = arabic(Math.floor(points).toLocaleString("en-US"));
       const valueText = arabic(value.toFixed(2).replace(".", "٫")) + " ج.م";
       const rateText = arabic(pointValue.toFixed(3).replace(".", "٫")) + " ج.م";
