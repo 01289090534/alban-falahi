@@ -1,18 +1,20 @@
--- DRAFT ONLY — DO NOT APPLY TO PRODUCTION.
--- Customer loyalty QR issuance + redemption v2.
--- Requires SQL syntax/integration testing in a disposable local PostgreSQL environment,
--- review of role conventions and ledger expiry rules, and explicit approval.
+-- DRAFT ONLY — QR MEMBERSHIP TOKEN ISSUANCE.
+-- Does not implement staff scanning/redemption.
+-- Do not apply to production without explicit approval.
+-- No customer balances, points, orders, products, or existing RPC permissions are changed.
 
 begin;
 
 create table if not exists public.customer_points_qr_tokens (
   id uuid primary key default gen_random_uuid(),
   customer_id uuid not null references public.customers(id) on delete cascade,
-  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  token_hash text not null unique
+    check (token_hash ~ '^[0-9a-f]{64}$'),
   expires_at timestamptz not null,
   consumed_at timestamptz,
   created_at timestamptz not null default now(),
-  constraint customer_points_qr_tokens_expiry_check check (expires_at > created_at)
+  constraint customer_points_qr_tokens_expiry_check
+    check (expires_at > created_at)
 );
 
 create index if not exists customer_points_qr_tokens_customer_created_idx
@@ -22,32 +24,12 @@ create unique index if not exists customer_points_qr_tokens_one_unused_per_custo
   on public.customer_points_qr_tokens(customer_id)
   where consumed_at is null;
 
-create table if not exists public.customer_points_redemptions (
-  id uuid primary key default gen_random_uuid(),
-  token_id uuid not null unique references public.customer_points_qr_tokens(id),
-  idempotency_key uuid not null unique,
-  customer_id uuid not null references public.customers(id),
-  staff_user_id uuid not null references public.profiles(id),
-  branch_id uuid not null references public.branches(id),
-  points integer not null check (points > 0),
-  point_value_egp numeric not null check (point_value_egp >= 0),
-  discount_egp numeric not null check (discount_egp >= 0),
-  created_at timestamptz not null default now()
-);
-
-create index if not exists customer_points_redemptions_customer_created_idx
-  on public.customer_points_redemptions(customer_id, created_at desc);
-
 alter table public.customer_points_qr_tokens enable row level security;
-alter table public.customer_points_redemptions enable row level security;
-
 revoke all on table public.customer_points_qr_tokens from anon, authenticated;
-revoke all on table public.customer_points_redemptions from anon, authenticated;
 grant all on table public.customer_points_qr_tokens to service_role;
-grant all on table public.customer_points_redemptions to service_role;
 
--- Customer Edge Function calls this using service_role only.
--- Only a SHA-256 token hash is stored; the raw QR token is never stored.
+-- Called only by the authenticated customer QR Edge Function using service_role.
+-- SECURITY INVOKER is intentional: service_role has the required table privileges.
 create or replace function public.issue_customer_points_qr_token_v2(
   p_customer_id uuid,
   p_token_hash text,
@@ -55,7 +37,7 @@ create or replace function public.issue_customer_points_qr_token_v2(
 )
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $function$
 begin
@@ -79,6 +61,7 @@ begin
     raise exception 'QR issuance rate limited' using errcode = '22023';
   end if;
 
+  -- Keep consumed rows for future audit/scanner integration; replace only unused tokens.
   delete from public.customer_points_qr_tokens
   where customer_id = p_customer_id
     and consumed_at is null;
@@ -93,161 +76,11 @@ revoke all on function public.issue_customer_points_qr_token_v2(uuid, text, time
 grant execute on function public.issue_customer_points_qr_token_v2(uuid, text, timestamptz)
   to service_role;
 
--- Staff-only redemption RPC. It is separate from the customer read-only endpoint.
-create or replace function public.redeem_customer_points_v2(
-  p_token text,
-  p_points integer,
-  p_branch_id uuid,
-  p_idempotency_key uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, extensions
-as $function$
-declare
-  v_staff_id uuid := auth.uid();
-  v_token_hash text;
-  v_token public.customer_points_qr_tokens%rowtype;
-  v_existing public.customer_points_redemptions%rowtype;
-  v_is_admin boolean := false;
-  v_has_branch_role boolean := false;
-  v_available integer;
-  v_point_value numeric;
-  v_discount numeric;
-begin
-  if v_staff_id is null then
-    raise exception 'unauthorized' using errcode = '28000';
-  end if;
-
-  if p_token is null or length(p_token) < 32 or length(p_token) > 256
-     or p_points is null or p_points <= 0
-     or p_branch_id is null or p_idempotency_key is null then
-    raise exception 'invalid redemption request' using errcode = '22023';
-  end if;
-
-  perform pg_advisory_xact_lock(hashtextextended(p_idempotency_key::text, 1));
-
-  select * into v_existing
-  from public.customer_points_redemptions
-  where idempotency_key = p_idempotency_key;
-
-  if found then
-    if v_existing.staff_user_id <> v_staff_id
-       or v_existing.branch_id <> p_branch_id
-       or v_existing.points <> p_points then
-      raise exception 'idempotency key conflict' using errcode = '22023';
-    end if;
-    return jsonb_build_object(
-      'success', true,
-      'replayed', true,
-      'used_points', v_existing.points,
-      'discount_egp', v_existing.discount_egp,
-      'redemption_id', v_existing.id
-    );
-  end if;
-
-  select exists (
-    select 1 from public.user_roles ur
-    where ur.user_id = v_staff_id
-      and ur.role::text = 'admin'
-      and ur.branch_id is null
-  ) into v_is_admin;
-
-  select exists (
-    select 1 from public.user_roles ur
-    where ur.user_id = v_staff_id
-      and ur.role::text in ('branch_employee', 'branch_manager')
-      and ur.branch_id = p_branch_id
-  ) into v_has_branch_role;
-
-  if not v_is_admin and not v_has_branch_role then
-    raise exception 'staff is not authorized for this branch' using errcode = '42501';
-  end if;
-
-  if not exists (
-    select 1 from public.branches b
-    where b.id = p_branch_id and b.is_active = true
-  ) then
-    raise exception 'branch unavailable' using errcode = '22023';
-  end if;
-
-  v_token_hash := encode(extensions.digest(p_token, 'sha256'), 'hex');
-
-  select * into v_token
-  from public.customer_points_qr_tokens
-  where token_hash = v_token_hash
-  for update;
-
-  if not found or v_token.consumed_at is not null or v_token.expires_at <= now() then
-    raise exception 'QR token invalid, expired, or already used' using errcode = '22023';
-  end if;
-
-  perform pg_advisory_xact_lock(hashtextextended(v_token.customer_id::text, 2));
-
-  -- Ledger rows are already signed: positive earn, negative redemption/reversal.
-  select greatest(coalesce(sum(t.points), 0), 0)::integer
-    into v_available
-  from public.customer_point_transactions t
-  where t.customer_id = v_token.customer_id
-    and (t.expires_at is null or t.expires_at > now());
-
-  if p_points > v_available then
-    raise exception 'insufficient points balance' using errcode = '22023';
-  end if;
-
-  select coalesce(s.point_value_egp, 0.005)
-    into v_point_value
-  from public.store_settings s
-  where s.id = true;
-
-  if v_point_value is null or v_point_value < 0 then
-    raise exception 'invalid point value configuration' using errcode = '22023';
-  end if;
-
-  v_discount := round(p_points * v_point_value, 2);
-
-  update public.customer_points_qr_tokens
-  set consumed_at = now()
-  where id = v_token.id and consumed_at is null;
-
-  if not found then
-    raise exception 'QR token already consumed' using errcode = '22023';
-  end if;
-
-  insert into public.customer_point_transactions(customer_id, points, kind, expires_at)
-  values (v_token.customer_id, -p_points, 'redeem', null);
-
-  insert into public.customer_points_redemptions(
-    token_id, idempotency_key, customer_id, staff_user_id, branch_id,
-    points, point_value_egp, discount_egp
-  )
-  values (
-    v_token.id, p_idempotency_key, v_token.customer_id, v_staff_id, p_branch_id,
-    p_points, v_point_value, v_discount
-  )
-  returning * into v_existing;
-
-  return jsonb_build_object(
-    'success', true,
-    'replayed', false,
-    'used_points', p_points,
-    'discount_egp', v_discount,
-    'redemption_id', v_existing.id
-  );
-end;
-$function$;
-
-revoke all on function public.redeem_customer_points_v2(text, integer, uuid, uuid)
-  from public, anon;
-grant execute on function public.redeem_customer_points_v2(text, integer, uuid, uuid)
-  to authenticated;
-
 commit;
 
--- IMPORTANT:
--- 1. This is a source draft only. It has NOT been applied or executed.
--- 2. Confirm that global admins are represented by user_roles.branch_id IS NULL.
--- 3. Confirm point expiry rules and every ledger writer before relying on sum(points).
--- 4. Validate SQL and concurrency behavior in a disposable local PostgreSQL test database.
--- 5. Do not revoke the legacy redeem_customer_points(uuid, integer) grant in this migration.
+-- Verification required before deployment:
+-- 1. Validate on a disposable PostgreSQL database.
+-- 2. Verify service_role can call the RPC and anon/authenticated cannot.
+-- 3. Verify repeated issuance is rate-limited and the previous unused token is replaced.
+-- 4. Verify only token hashes persist; no raw token is stored.
+-- 5. Staff scanning/redemption is intentionally out of scope for this migration.
