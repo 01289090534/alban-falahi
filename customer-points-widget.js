@@ -13,16 +13,20 @@ async function refreshCustomerPoints(){
     const arabic=n=>String(n).replace(/\d/g,x=>'٠١٢٣٤٥٦٧٨٩'[x]);
     const pointsText=arabic(Math.floor(points).toLocaleString('en-US'));
     const valueText=arabic(value.toFixed(2).replace('.', '٫'))+' ج.م';
-    const text='🎁 البونص: '+pointsText+' نقطة = '+valueText;
+    const program=Math.max(0,Number(p.program_points||0));
+    const counter=Math.max(0,Number(p.counter_sale_points||0));
+    const arProgram=arabic(Math.floor(program).toLocaleString('en-US'));
+    const arCounter=arabic(Math.floor(counter).toLocaleString('en-US'));
+    const breakdown='⭐ نقاط البرنامج: '+arProgram+' نقطة • 🧾 نقاط الصالة: '+arCounter+' نقطة';
     const setText=(id,t)=>{const e=document.getElementById(id);if(e&&e.textContent!==t)e.textContent=t};
-    setText('pointsText','متاح للاستخدام: '+pointsText+' نقطة');
+    setText('pointsText','إجمالي المتاح: '+pointsText+' نقطة');
+    setText('pointsBreakdown',breakdown);
     setText('totalPoints',pointsText);
     setText('value',valueText);
     setText('bonusBalance',pointsText+' نقطة = '+valueText);
     setText('bonusText','متاح '+pointsText+' نقطة = '+valueText);
-    setText('points',text);
     const mini=document.getElementById('topPoints');
-    if(mini){mini.style.display='flex';mini.innerHTML='<span class="points-badge">'+text+'</span>';}
+    if(mini){mini.style.display='flex';mini.innerHTML='<span class="points-badge">⭐ البرنامج: '+arProgram+'</span><span class="points-badge">🧾 الصالة: '+arCounter+'</span><span class="points-badge">💰 الإجمالي: '+valueText+'</span>';}
     const balance=document.getElementById('balance');
     if(balance)balance.textContent=valueText;
   }catch(e){console.error('customer points widget',e)}
