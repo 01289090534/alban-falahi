@@ -7,16 +7,25 @@ const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const secrets = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
 const serviceKey = secrets.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const adminDb = createClient(url, serviceKey);
-const cors = {
-  "Access-Control-Allow-Origin": "https://alban-falahi.pages.dev",
-  "Vary": "Origin",
-  "Access-Control-Allow-Headers": "authorization,content-type",
-  "Access-Control-Allow-Methods": "POST,OPTIONS",
-  "Content-Type": "application/json",
-  "Cache-Control": "no-store",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: cors });
+const allowedOrigins = new Set([
+  "https://alban-falahi.pages.dev",
+  "https://02a3292d.alban-falahi.pages.dev",
+]);
+function corsHeaders(origin: string | null): HeadersInit {
+  const headers: Record<string, string> = {
+    "Vary": "Origin",
+    "Access-Control-Allow-Headers": "authorization,content-type",
+    "Access-Control-Allow-Methods": "POST,OPTIONS",
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  };
+  if (origin && allowedOrigins.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
+const json = (body: unknown, status = 200, origin: string | null = null) =>
+  new Response(JSON.stringify(body), { status, headers: corsHeaders(origin) });
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -30,13 +39,14 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ success: false, error: "Method Not Allowed" }, 405);
+  const origin = req.headers.get("Origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
+  if (req.method !== "POST") return json({ success: false, error: "Method Not Allowed" }, 405, origin);
 
   try {
     const authorization = req.headers.get("Authorization") || "";
     if (!authorization.toLowerCase().startsWith("bearer ")) {
-      return json({ success: false, error: "Unauthorized" }, 401);
+      return json({ success: false, error: "Unauthorized" }, 401, origin);
     }
 
     const userClient = createClient(url, anonKey, {
@@ -44,13 +54,13 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: { user }, error: authError } = await userClient.auth.getUser();
-    if (authError || !user) return json({ success: false, error: "Unauthorized" }, 401);
+    if (authError || !user) return json({ success: false, error: "Unauthorized" }, 401, origin);
 
     // Derive customer identity from the verified JWT; never trust a client-supplied customer_id.
     const { data: customer, error: customerError } = await adminDb
       .from("customers").select("id").eq("user_id", user.id).maybeSingle();
     if (customerError) throw customerError;
-    if (!customer) return json({ success: false, error: "Customer account not found" }, 404);
+    if (!customer) return json({ success: false, error: "Customer account not found" }, 404, origin);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 90_000).toISOString();
@@ -75,9 +85,9 @@ Deno.serve(async (req: Request) => {
       type: "image/png",
     });
     // Return only the QR image; never log or persist the raw token.
-    return json({ success: true, qr_data_url: qrDataUrl, expires_at: expiresAt, ttl_seconds: 90 });
+    return json({ success: true, qr_data_url: qrDataUrl, expires_at: expiresAt, ttl_seconds: 90 }, 200, origin);
   } catch (_error) {
     // Avoid leaking database details or secrets to clients.
-    return json({ success: false, error: "Unable to issue QR token" }, 500);
+    return json({ success: false, error: "Unable to issue QR token" }, 500, origin);
   }
 });
