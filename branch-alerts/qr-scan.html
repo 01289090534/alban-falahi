@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#176b53"><title>مسح بطاقة العضوية | ألبان فلاحي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#172b24;font-family:Tahoma,Arial,sans-serif;padding:16px}
+.wrap{max-width:560px;margin:0 auto}.card{background:#fff;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 5px 20px #102a1b12}
+h1{font-size:23px;margin:0 0 7px}.muted{color:#66756e;line-height:1.7}.branch{font-weight:900;color:#176b53}
+video{width:100%;max-height:55vh;background:#111;border-radius:15px;object-fit:cover}
+button{font:inherit;border:0;border-radius:12px;padding:13px 16px;font-weight:800;cursor:pointer;background:#176b53;color:white}
+button:disabled{opacity:.5}.secondary{background:#e7f0ec;color:#17513f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.status{padding:13px;border-radius:12px;margin-top:12px;background:#f3f6f8;line-height:1.7}.ok{background:#e8f7ee;color:#176b53}.bad{background:#fff0f0;color:#a00000}
+.result{display:none}.result h2{margin:0 0 12px}.name{font-size:23px;font-weight:900}.small{font-size:13px;color:#66756e}
+a{color:#176b53;font-weight:800}.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+<section class="card">
+<h1>🥛 مسح بطاقة عضوية ألبان فلاحي</h1>
+<p class="muted">الفرع: <span class="branch" id="branchName">جارٍ التحديد...</span></p>
+<p class="muted">استخدم كاميرا الموبايل لمسح رمز العميل. يجب أن يكون الموظف مسجل الدخول من صفحة متابعة الفرع على نفس الموبايل.</p>
+<div id="authNotice" class="status bad hidden"></div>
+<video id="video" muted playsinline class="hidden"></video>
+<div class="actions">
+<button id="startBtn" disabled>تشغيل الكاميرا</button>
+<button id="stopBtn" class="secondary" disabled>إيقاف الكاميرا</button>
+</div>
+<div id="status" class="status">جارٍ تجهيز قارئ QR...</div>
+</section>
+<section id="result" class="card result">
+<h2 id="resultTitle">نتيجة الفحص</h2>
+<div id="resultBody"></div>
+<div class="actions"><button id="scanAgain">مسح عميل آخر</button></div>
+</section>
+<section class="card">
+<p class="small">كل رمز صالح يُستخدم مرة واحدة فقط. هذه الشاشة لا تضيف أو تخصم نقاطًا ولا تنفذ أي عملية على الطلبات.</p>
+<a id="loginLink" href="/branch-alerts/smoha/">فتح صفحة دخول الموظف</a>
+</section>
+</main>
+<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js"></script>
+<script>
+(()=>{
+const params=new URLSearchParams(location.search),branch=params.get('branch')||'';
+const cfg={smoha:{name:'سموحة',id:'b1842f05-c352-4737-abf1-a33ff544d3e5'},asafra:{name:'العصافرة',id:'ca48bdde-6fb0-4ba6-b279-fbf980cae2df'}};
+const selected=cfg[branch],$=id=>document.getElementById(id);
+$('branchName').textContent=selected?.name||'غير محدد';
+$('loginLink').href=branch==='asafra'?'/branch-alerts/asafra/':'/branch-alerts/smoha/';
+const sessionKey='branch_alert_session_'+branch;
+let session=null,reader=null,controls=null,working=false;
+try{session=JSON.parse(localStorage.getItem(sessionKey)||'null')}catch{}
+function status(message,type=''){ $('status').textContent=message;$('status').className='status '+type; }
+function showAuthError(message){$('authNotice').textContent=message;$('authNotice').classList.remove('hidden');}
+function stop(){
+ try{controls?.stop()}catch{} controls=null;
+ if(reader){try{reader.reset()}catch{} reader=null}
+ $('video').classList.add('hidden');$('stopBtn').disabled=true;
+}
+async function verify(raw){
+ if(working)return;working=true;stop();$('startBtn').disabled=true;status('جارٍ التحقق من الرمز...');
+ try{
+  const response=await fetch('https://qxwvuxkbcghbkztjrzon.supabase.co/functions/v1/customer-points-qr-verify',{
+   method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+   body:JSON.stringify({branch,token:raw})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.success)throw new Error(data.error||'الرمز غير صالح');
+  $('resultTitle').textContent='تم التحقق بنجاح ✓';
+  $('resultBody').innerHTML='<div class="name"></div><p class="muted">رقم الموبايل ينتهي بـ '+String(data.customer.phone_last4||'----').replace(/[<>&"]/g,'')+'</p><p class="ok status">العضوية صحيحة، وتم استخدام الرمز بنجاح.</p>';
+  $('resultBody').querySelector('.name').textContent=data.customer.name||'عميل ألبان فلاحي';
+  $('result').style.display='block';status('تم المسح بنجاح','ok');
+ }catch(e){
+  $('resultTitle').textContent='تعذر اعتماد الرمز';
+  $('resultBody').innerHTML='<p class="bad status"></p>';
+  $('resultBody').querySelector('p').textContent=e.message;
+  $('result').style.display='block';status('لم يتم اعتماد الرمز','bad');
+ }finally{working=false;$('startBtn').disabled=false}
+}
+async function start(){
+ if(!selected||!session?.access_token){showAuthError('سجّل الدخول أولًا من صفحة متابعة الفرع على نفس الموبايل.');return}
+ if(!window.ZXingBrowser?.BrowserQRCodeReader){status('تعذر تحميل قارئ QR. تحقق من الإنترنت ثم أعد تحميل الصفحة.','bad');return}
+ try{
+  reader=new ZXingBrowser.BrowserQRCodeReader();
+  $('video').classList.remove('hidden');$('startBtn').disabled=true;
+  controls=await reader.decodeFromVideoDevice(undefined,$('video'),(result,error,ctrl)=>{
+   if(result&&!working){ctrl.stop();verify(result.getText())}
+  });
+  $('stopBtn').disabled=false;status('وجّه الكاميرا إلى QR العميل.','ok');
+ }catch(e){status('تعذر فتح الكاميرا. تأكد من السماح باستخدام الكاميرا وأن الصفحة تعمل عبر HTTPS.','bad');stop();$('startBtn').disabled=false}
+}
+$('startBtn').onclick=start;$('stopBtn').onclick=()=>{stop();status('تم إيقاف الكاميرا');$('startBtn').disabled=false};
+$('scanAgain').onclick=()=>{$('result').style.display='none';start()};
+if(!selected){showAuthError('رابط الفرع غير صحيح. استخدم رابط سموحة أو العصافرة.')}
+else if(!session?.access_token){showAuthError('لم نجد جلسة موظف على هذا الموبايل. افتح صفحة متابعة الفرع وسجل الدخول أولًا.')}
+else {$('startBtn').disabled=false;status('جاهز لبدء المسح.')}
+})();
+</script>
+</body></html>
