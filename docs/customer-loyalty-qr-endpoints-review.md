@@ -1,43 +1,46 @@
-# Customer loyalty QR Edge Functions — implementation review
+# Customer loyalty QR — implementation review
 
-Status: source-only drafts on the feature branch. Neither function has been deployed. The SQL migration has not been executed.
+Status: customer QR issuance is prepared on the feature branch only. The CORS source and SQL draft are not deployed or applied.
 
-## Added function sources
+## Customer QR issuance
 
-- `customer-points-qr-issue`: verifies the customer's JWT, derives the customer row from `auth.uid()`, creates a 256-bit random token, hashes it with SHA-256, and renders a PNG QR data URL inside the Edge Function using the pinned `qrcode@1.5.4` npm package. It never accepts a customer ID from the client and never sends the token to a third-party QR image service. The raw token is not returned separately.
-- `customer-points-qr-redeem`: verifies the staff JWT and forwards the caller JWT to `redeem_customer_points_v2`. The database RPC performs role, branch, token, balance, idempotency, and single-use checks.
+- `customer-points-qr-issue` verifies the customer's JWT, derives the customer row from the verified Auth user ID, creates a 256-bit random token, stores only its SHA-256 hash through a service-role-only RPC, and renders a PNG QR data URL inside the Edge Function using the pinned `qrcode@1.5.4` package.
+- The raw token is never returned separately, stored in browser storage, logged, or sent to a third-party QR image service.
+- The token lifetime is 90 seconds. Re-issuance replaces the customer's previous unused token and is rate-limited.
+- The Edge Function CORS allowlist now includes the exact preview origin `https://02a3292d.alban-falahi.pages.dev` and the production origin `https://alban-falahi.pages.dev`. The preview change is source-only until the function is deployed.
 
-Both sources use `verify_jwt=true` as the intended deployment setting and restrict browser CORS to `https://alban-falahi.pages.dev`. An approved preview origin must be added explicitly before browser testing against a preview deployment. CORS is not an authorization boundary; JWT and database checks remain mandatory.
+## Database scope
 
-## SQL draft repair
+The SQL draft now contains only what is needed to issue a customer QR token:
+- a private token-hash table with RLS enabled and no direct anon/authenticated table access;
+- a service-role-only issuance RPC;
+- one unused token per customer, 90-second expiry supplied by the server, and a short re-issue rate limit.
 
-The QR SQL draft was malformed in its previous revision. It has now been rewritten as one ordered transaction containing the token/audit tables, the service-role-only issuance RPC, and the authenticated staff redemption RPC. This is a source correction only; it has not been run by PostgreSQL and is not considered syntax- or integration-validated.
+It does not modify customer point balances, the points ledger, orders, products, branch availability, existing redemption functions, or existing permissions.
 
-## Required deployment sequence — not performed
+The SQL has not been executed and has not been syntax-validated by PostgreSQL. The environment has no disposable PostgreSQL instance available for an isolated test, so do not apply this draft to production yet.
 
-1. Validate the SQL syntax in a disposable local PostgreSQL database, then test issuance and redemption transactions.
-2. Confirm that global admins are represented by `user_roles.branch_id IS NULL`.
-3. Confirm point expiry rules, every ledger writer, and point-value rounding policy before relying on the signed-ledger sum.
-4. Review and approve the SQL draft and rollback.
-5. Apply the SQL migration in a controlled maintenance window.
-6. Deploy `customer-points-qr-issue` and `customer-points-qr-redeem` with JWT verification enabled.
-7. Verify the server-side QR PNG generation and the account-page countdown using a local Edge Runtime or controlled test deployment. Do not send the token to a third-party QR image service.
-8. Test customer token issuance and staff redemption using dedicated synthetic accounts.
-9. Test duplicate scans, concurrent requests, idempotent retries, branch mismatch, expired tokens, and insufficient balance.
-10. Verify read-back of function versions, grants, and audit records.
-11. Only after the new path is verified, separately plan removal of `authenticated` EXECUTE from the legacy `redeem_customer_points(uuid, integer)`. Do not revoke it as part of the initial deployment.
+## Explicit scope boundary
 
-## Known limitations / explicit blockers
+This phase only displays a short-lived membership QR in the customer's account. A staff scanner, token redemption, point deduction, and branch validation are not implemented in this phase. The existing unused draft redemption source is not part of this deployment.
 
-- The customer account page now has a button-driven QR panel with a 90-second countdown and renewal action.
-- The QR image renderer is server-side in the Edge Function; the browser only displays the returned PNG data URL.
-- The customer account page calls the issuance endpoint, but the endpoint is not deployed and the required SQL has not been applied, so the QR button is not live yet.
-- No staff interface is wired to the redemption endpoint.
-- Preview-origin CORS must be configured for the exact approved preview host before preview browser testing.
-- Production issuance and redemption have not been tested. Local reference tests do not validate Postgres locking or Supabase Auth behavior.
-- The current legacy redemption RPC remains unchanged and its authenticated EXECUTE grant remains in place until a replacement is deployed and verified.
-- The new SQL is a draft and still requires local PostgreSQL validation.
-- The `qrcode` npm dependency and PNG output have not yet been checked with `deno check` or a local Supabase Edge Runtime.
+## Required sequence — not performed
+
+1. Validate the issuance SQL in a disposable PostgreSQL database.
+2. Deploy the issuance SQL only after explicit approval.
+3. Deploy `customer-points-qr-issue` with JWT verification enabled only after explicit approval.
+4. Confirm the function's read-back version and CORS behavior from both the exact preview origin and production origin.
+5. Test with a dedicated synthetic customer account; verify QR PNG rendering, 90-second expiry, re-issue, and rate limiting.
+6. Verify the database contains only token hashes, not raw tokens.
+7. Keep production site files and order processing unchanged.
+
+## Current limitations
+
+- The customer account page has a QR button and 90-second countdown.
+- The QR endpoint is not deployed and the SQL is not applied, so QR issuance is not live yet.
+- The preview CORS fix is committed to the feature branch, not deployed to Supabase.
+- QR PNG rendering with `qrcode@1.5.4` has not been tested in Supabase Edge Runtime.
+- No staff scanner or redemption workflow exists in this phase.
 
 ## Safety boundary
 
