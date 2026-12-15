@@ -25,7 +25,6 @@ async function refreshCustomerPoints(){
     setText('value',valueText);
     setText('bonusBalance',pointsText+' نقطة = '+valueText);
     setText('bonusText','متاح '+pointsText+' نقطة = '+valueText);
-    setText('points',text);
     const mini=document.getElementById('topPoints');
     if(mini){mini.style.display='flex';mini.innerHTML='<span class="points-badge">⭐ البرنامج: '+arProgram+'</span><span class="points-badge">🧾 الصالة: '+arCounter+'</span><span class="points-badge">💰 الإجمالي: '+valueText+'</span>';}
     const balance=document.getElementById('balance');
