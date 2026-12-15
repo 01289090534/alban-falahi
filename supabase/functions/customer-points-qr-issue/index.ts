@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import QRCode from "npm:qrcode@1.5.4";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -66,8 +67,15 @@ Deno.serve(async (req: Request) => {
     });
     if (issueError) throw issueError;
 
-    // Return the raw token once for QR rendering. Never log it or persist it.
-    return json({ success: true, qr_token: rawToken, expires_at: expiresAt, ttl_seconds: 90 });
+    // Render QR inside the Edge Function. The raw token is not sent to a third-party QR service.
+    const qrDataUrl = await QRCode.toDataURL(rawToken, {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 240,
+      type: "image/png",
+    });
+    // Return only the QR image; never log or persist the raw token.
+    return json({ success: true, qr_data_url: qrDataUrl, expires_at: expiresAt, ttl_seconds: 90 });
   } catch (_error) {
     // Avoid leaking database details or secrets to clients.
     return json({ success: false, error: "Unable to issue QR token" }, 500);
