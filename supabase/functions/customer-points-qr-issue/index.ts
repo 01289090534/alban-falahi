@@ -57,18 +57,13 @@ Deno.serve(async (req: Request) => {
     const rawToken = toBase64Url(random);
     const tokenHash = await sha256Hex(rawToken);
 
-    // A newly issued QR invalidates any older, still-unused QR for this customer.
-    const { error: deleteError } = await adminDb
-      .from("customer_points_qr_tokens")
-      .delete()
-      .eq("customer_id", customer.id)
-      .is("consumed_at", null);
-    if (deleteError) throw deleteError;
-
-    const { error: insertError } = await adminDb
-      .from("customer_points_qr_tokens")
-      .insert({ customer_id: customer.id, token_hash: tokenHash, expires_at: expiresAt });
-    if (insertError) throw insertError;
+    // The service-role-only RPC serializes issuance and invalidates the prior unused token atomically.
+    const { error: issueError } = await adminDb.rpc("issue_customer_points_qr_token_v2", {
+      p_customer_id: customer.id,
+      p_token_hash: tokenHash,
+      p_expires_at: expiresAt,
+    });
+    if (issueError) throw issueError;
 
     // Return the raw token once for QR rendering. Never log it or persist it.
     return json({ success: true, qr_token: rawToken, expires_at: expiresAt, ttl_seconds: 90 });
