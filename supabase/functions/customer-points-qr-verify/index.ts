@@ -78,7 +78,7 @@ Deno.serve(async req=>{
     return json({
       success:true,
       valid:true,
-      customer:{name:profile?.full_name||"عميل ألبان فلاحي",phone_last4:phone.slice(-4)},
+      customer:{id:tokenRow.customer_id,name:profile?.full_name||"عميل ألبان فلاحي",phone_last4:phone.slice(-4)},
       branch:branchKey,
       consumed_at:now,
       message:"تم التحقق من العضوية واستخدام الرمز بنجاح",
