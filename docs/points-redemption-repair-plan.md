@@ -66,3 +66,44 @@
 ## Release gate
 
 Do not apply a partial database migration or deploy a partial Edge Function update. The full migration, historical allocation backfill, redemption RPC, idempotent source-preserving refund RPC, account balance RPC, and all three affected Edge Function changes must be reviewed and tested together. No isolated staging Supabase project is currently available; production data must not be used as a test fixture.
+
+
+## Additional legacy RPC audit — 2026-12-15
+
+- The browser-side `menu-points.js` still contains a direct PostgREST call to `/rest/v1/rpc/create_customer_order`, so the legacy checkout path is still wired in the client source.
+- The database has three overloads of `create_customer_order`. The active full overload is `SECURITY DEFINER`, verifies `auth.uid()` maps to the requested customer, and writes a negative `redeem` row linked to the newly created order. However, its available-points calculation uses the same inverted-sign `CASE` expression and does not allocate redemptions to source earning lots.
+- A second shorter overload also calculates balance using the inverted-sign expression and inserts an unexpired negative `redeem` row. It does not apply coupon/global discount logic in the same way as the full overload.
+- The compatibility overload that accepts `_auth_access_token` is not itself `SECURITY DEFINER`; it delegates to the authenticated full overload. The token argument is not trusted by the function.
+- `get_customer_points_balance(uuid)` is `SECURITY DEFINER` but checks that `auth.uid()` owns the customer before returning data. Its balance arithmetic is still incorrect for negative `redeem` and reversal rows.
+- The legacy RPC grants include `PUBLIC`/anon execution on some overloads, but the SECURITY DEFINER checkout overloads enforce customer ownership through `auth.uid()`. Review and tighten grants only after enumerating all live callers and preserving authenticated compatibility.
+- The repository does not currently define a test runner. A zero-dependency Node built-in test file has therefore been added on the isolated Git branch `test/points-lot-allocation`, with `npm run test:points`. It tests the intended reference rules using synthetic data only; it does not execute SQL or contact Supabase, and is not a substitute for database integration tests.
+
+## Current offline reference test coverage
+
+- Program-first source priority, even when POS lots expire sooner.
+- Earliest expiry within each source and exclusion of expired lots.
+- Partial allocation bounded by eligible available points.
+- Exact source-lot restoration with original expiry metadata.
+- Idempotent duplicate refund behavior.
+- Checkout redemption cap after coupon/global discounts.
+
+
+
+## Security finding requiring priority handling
+
+- The current `redeem_customer_points(uuid, integer)` function is `SECURITY DEFINER` and has `EXECUTE` granted to `authenticated`, but its function body does not verify that `p_customer_id` belongs to `auth.uid()`.
+- This means an authenticated caller may be able to submit another customer's ID and insert a negative redemption row against that customer's ledger. The deployed `create-order` path uses the service-role client, but that does not remove the separately granted direct RPC surface.
+- This is a confirmed authorization gap in the function definition and grants; there is no evidence in this audit that it has been exploited.
+- The repair must make this RPC service-role-only if all legitimate callers can be moved behind the authenticated Edge Function, or add an in-function ownership check while preserving a separately authorized internal service-role path. Do not simply revoke grants until all callers and compatibility paths are accounted for.
+- Add a negative security test: an authenticated customer must not be able to redeem against a different customer's ID. Also test that the legitimate checkout service-role flow still works.
+
+
+## Additional live verification and offline test execution — 2026-12-15
+
+- Re-read the deployed `create-order` source directly from Supabase: active version 22, SHA-256 `1b408ad8436083e984d5a8d6ad5730a9e400363f2e16e8fd0a0c585c7ab8620e`.
+- Confirmed its three compensation paths insert generic positive `refund` transactions with `expires_at = null`, rather than restoring the exact source earning lot.
+- Read-only ledger counts: 202 positive `earn` rows, 29 `redeem` rows, 67 `test_reversal` rows, and one `cancel_reversal` row. All 29 `redeem` rows have null `order_id`; all 67 `test_reversal` rows link to test orders; the one `cancel_reversal` links to a cancelled order.
+- Executed the six tests from the branch's reference test suite locally with Node.js v22.16.0: 6 passed, 0 failed. This validates only the pure JavaScript reference model.
+- Confirmed the free local environment does not have Deno, PostgreSQL, or Docker installed. No database integration test has been run.
+- Added `docs/points-redemption-implementation-design.md` on the isolated test branch. It specifies the private allocation/refund ledger, historical backfill checks, ownership validation, shared balance calculation, legacy checkout compatibility, and v22 compensation changes. It is explicitly a draft design, not executable SQL and not deployed.
+
