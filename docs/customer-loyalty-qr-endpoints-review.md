@@ -9,15 +9,23 @@ Status: source-only drafts on the feature branch. Neither function has been depl
 
 Both sources use `verify_jwt=true` as the intended deployment setting and restrict browser CORS to `https://alban-falahi.pages.dev`. An approved preview origin must be added explicitly before browser testing against a preview deployment. CORS is not an authorization boundary; JWT and database checks remain mandatory.
 
+## SQL draft repair
+
+The QR SQL draft was malformed in its previous revision. It has now been rewritten as one ordered transaction containing the token/audit tables, the service-role-only issuance RPC, and the authenticated staff redemption RPC. This is a source correction only; it has not been run by PostgreSQL and is not considered syntax- or integration-validated.
+
 ## Required deployment sequence — not performed
 
-1. Review and approve the SQL draft and rollback.
-2. Apply the SQL migration in a controlled maintenance window.
-3. Deploy `customer-points-qr-issue` and `customer-points-qr-redeem` with JWT verification enabled.
-4. Test customer token issuance and staff redemption using dedicated synthetic accounts.
-5. Test duplicate scans, concurrent requests, idempotent retries, branch mismatch, expired tokens, and insufficient balance.
-6. Verify read-back of function versions, grants, and audit records.
-7. Only after the new path is verified, separately plan removal of `authenticated` EXECUTE from the legacy `redeem_customer_points(uuid, integer)`. Do not revoke it as part of the initial deployment.
+1. Validate the SQL syntax in a disposable local PostgreSQL database, then test issuance and redemption transactions.
+2. Confirm that global admins are represented by `user_roles.branch_id IS NULL`.
+3. Confirm point expiry rules, every ledger writer, and point-value rounding policy before relying on the signed-ledger sum.
+4. Review and approve the SQL draft and rollback.
+5. Apply the SQL migration in a controlled maintenance window.
+6. Deploy `customer-points-qr-issue` and `customer-points-qr-redeem` with JWT verification enabled.
+7. Build and test a local QR renderer in the customer account page. The raw token must remain in the browser/session only and must never be sent to a third-party QR image service.
+8. Test customer token issuance and staff redemption using dedicated synthetic accounts.
+9. Test duplicate scans, concurrent requests, idempotent retries, branch mismatch, expired tokens, and insufficient balance.
+10. Verify read-back of function versions, grants, and audit records.
+11. Only after the new path is verified, separately plan removal of `authenticated` EXECUTE from the legacy `redeem_customer_points(uuid, integer)`. Do not revoke it as part of the initial deployment.
 
 ## Known limitations / explicit blockers
 
@@ -27,8 +35,8 @@ Both sources use `verify_jwt=true` as the intended deployment setting and restri
 - Preview-origin CORS must be configured for the exact approved preview host before preview browser testing.
 - Production issuance and redemption have not been tested. Local reference tests do not validate Postgres locking or Supabase Auth behavior.
 - The current legacy redemption RPC remains unchanged and its authenticated EXECUTE grant remains in place until a replacement is deployed and verified.
-- The new RPC is a draft; confirm the global-admin role convention and the point-value/rounding policy before applying it.
+- The new SQL is a draft and still requires local PostgreSQL validation.
 
 ## Safety boundary
 
-No production SQL, grants, Edge Functions, customer records, orders, balances, prices, products, branch availability, or live site files were changed by this work. No paid Supabase branch or resource was created.
+No production SQL, grants, Edge Functions, customer records, orders, balances, prices, products, branch availability, or live site files were changed. No paid Supabase branch or resource was created.
