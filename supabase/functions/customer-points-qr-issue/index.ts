@@ -7,7 +7,8 @@ const secrets = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
 const serviceKey = secrets.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const adminDb = createClient(url, serviceKey);
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://alban-falahi.pages.dev",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization,content-type",
   "Access-Control-Allow-Methods": "POST,OPTIONS",
   "Content-Type": "application/json",
