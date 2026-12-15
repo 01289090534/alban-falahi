@@ -96,3 +96,14 @@ Do not apply a partial database migration or deploy a partial Edge Function upda
 - This is a confirmed authorization gap in the function definition and grants; there is no evidence in this audit that it has been exploited.
 - The repair must make this RPC service-role-only if all legitimate callers can be moved behind the authenticated Edge Function, or add an in-function ownership check while preserving a separately authorized internal service-role path. Do not simply revoke grants until all callers and compatibility paths are accounted for.
 - Add a negative security test: an authenticated customer must not be able to redeem against a different customer's ID. Also test that the legitimate checkout service-role flow still works.
+
+
+## Additional live verification and offline test execution — 2026-12-15
+
+- Re-read the deployed `create-order` source directly from Supabase: active version 22, SHA-256 `1b408ad8436083e984d5a8d6ad5730a9e400363f2e16e8fd0a0c585c7ab8620e`.
+- Confirmed its three compensation paths insert generic positive `refund` transactions with `expires_at = null`, rather than restoring the exact source earning lot.
+- Read-only ledger counts: 202 positive `earn` rows, 29 `redeem` rows, 67 `test_reversal` rows, and one `cancel_reversal` row. All 29 `redeem` rows have null `order_id`; all 67 `test_reversal` rows link to test orders; the one `cancel_reversal` links to a cancelled order.
+- Executed the six tests from the branch's reference test suite locally with Node.js v22.16.0: 6 passed, 0 failed. This validates only the pure JavaScript reference model.
+- Confirmed the free local environment does not have Deno, PostgreSQL, or Docker installed. No database integration test has been run.
+- Added `docs/points-redemption-implementation-design.md` on the isolated test branch. It specifies the private allocation/refund ledger, historical backfill checks, ownership validation, shared balance calculation, legacy checkout compatibility, and v22 compensation changes. It is explicitly a draft design, not executable SQL and not deployed.
+
