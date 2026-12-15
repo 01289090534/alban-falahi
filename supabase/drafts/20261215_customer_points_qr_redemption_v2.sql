@@ -18,6 +18,11 @@ create table if not exists public.customer_points_qr_tokens (
 create index if not exists customer_points_qr_tokens_customer_created_idx
   on public.customer_points_qr_tokens(customer_id, created_at desc);
 
+-- At most one unconsumed QR per customer, including concurrent issue requests.
+create unique index if not exists customer_points_qr_tokens_one_unused_per_customer_uidx
+  on public.customer_points_qr_tokens(customer_id)
+  where consumed_at is null;
+
 create table if not exists public.customer_points_redemptions (
   id uuid primary key default gen_random_uuid(),
   token_id uuid not null unique references public.customer_points_qr_tokens(id),
