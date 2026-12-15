@@ -1,15 +1,13 @@
-// تحديث رصيد النقاط من endpoint آمن في صفحات المتجر.
+// مصدر موحد لرصيد النقاط وسجل الحركات في صفحات المتجر.
 (function () {
-  // صفحة الحساب تجلب الرصيد بالفعل من customer-account-secure؛ لا نكرر الطلب هنا.
-  if (document.querySelector(".falahi-loyalty-card")) return;
-
   let inFlight = false;
+
   async function refreshCustomerPoints() {
-    if (inFlight || document.visibilityState === "hidden") return;
+    if (inFlight || document.visibilityState === "hidden") return null;
     const customerId = localStorage.getItem("alban_customer_id");
     let session = null;
     try { session = JSON.parse(localStorage.getItem("alban_auth_session") || "null"); } catch {}
-    if (!customerId || !session?.access_token) return;
+    if (!customerId || !session?.access_token) return null;
 
     inFlight = true;
     try {
@@ -25,15 +23,15 @@
           cache: "no-store"
         }
       );
-      if (!response.ok) return;
+      if (!response.ok) return null;
       const data = await response.json();
-      if (!data?.success) return;
+      if (!data?.success) return null;
 
-      const pointsData = data.points || {};
-      const points = Math.max(0, Number(pointsData.balance ?? pointsData.total_points ?? 0));
-      const value = Math.max(0, Number(pointsData.value_egp ?? 0));
-      const pointValue = Math.max(0, Number(pointsData.point_value ?? 0.005));
-      const expiring = Math.max(0, Number(pointsData.expiring_soon_points ?? 0));
+      const p = data.points || {};
+      const points = Math.max(0, Number(p.balance ?? p.total_points ?? 0));
+      const value = Math.max(0, Number(p.value_egp ?? 0));
+      const pointValue = Math.max(0, Number(p.point_value ?? 0.005));
+      const expiring = Math.max(0, Number(p.expiring_soon_points ?? 0));
       const arabic = (n) => String(n).replace(/\\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[digit]);
       const pointsText = arabic(Math.floor(points).toLocaleString("en-US"));
       const valueText = arabic(value.toFixed(2).replace(".", "٫")) + " ج.م";
@@ -52,27 +50,36 @@
       setText("points", "🎁 البونص: " + pointsText + " نقطة = " + valueText);
       setText("balance", valueText);
 
+      // لا نستبدل شارات الحساب الموجودة أعلى كارت الولاء.
       const mini = document.getElementById("topPoints");
-      if (mini) {
+      if (mini && !document.querySelector(".falahi-loyalty-card")) {
         const badge = document.createElement("span");
         badge.className = "points-badge";
         badge.textContent = "🎁 البونص: " + pointsText + " نقطة = " + valueText;
         mini.replaceChildren(badge);
         mini.style.display = "flex";
       }
+      return data;
     } catch (error) {
       console.error("customer points widget", error);
+      return null;
     } finally {
       inFlight = false;
     }
   }
 
-  refreshCustomerPoints();
-  // تحديث أقل تكرارًا لتقليل طلبات الشبكة، مع تحديث عند عودة العميل للصفحة.
-  const refreshInterval = window.setInterval(refreshCustomerPoints, 60_000);
+  // تستخدمه صفحة سجل النقاط بدل تنفيذ طلب مكرر لنفس البيانات.
+  window.customerPointsPromise = refreshCustomerPoints();
+  const refreshInterval = window.setInterval(() => {
+    window.customerPointsPromise = refreshCustomerPoints();
+  }, 60_000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshCustomerPoints();
+    if (document.visibilityState === "visible") {
+      window.customerPointsPromise = refreshCustomerPoints();
+    }
   });
-  window.addEventListener("focus", refreshCustomerPoints);
+  window.addEventListener("focus", () => {
+    window.customerPointsPromise = refreshCustomerPoints();
+  });
   window.addEventListener("pagehide", () => window.clearInterval(refreshInterval), { once: true });
 })();
