@@ -84,7 +84,7 @@ async function processCounterSale(event){
  event.preventDefault();
  if(working||!verifiedCustomerId)return;
  const form=event.currentTarget,action=event.submitter?.value==='redeem'?'redeem':'award';
- const button=action==='redeem'?$ ('redeemBtn'):$('awardBtn'),box=$('awardStatus');
+ const button=action==='redeem'?$('redeemBtn'):$('awardBtn'),box=$('awardStatus');
  const invoiceNumber=$('invoiceNumber').value.trim(),invoiceAmount=Number($('invoiceAmount').value);
  if(!invoiceNumber||!Number.isFinite(invoiceAmount)||invoiceAmount<=0){box.textContent='راجع رقم الفاتورة وقيمتها.';box.className='status bad';return}
  working=true;$('awardBtn').disabled=true;$('redeemBtn').disabled=true;
