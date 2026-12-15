@@ -52,6 +52,20 @@ Deno.serve(async req=>{
     const raw=String(body.token||"").trim();
     if(!/^[A-Za-z0-9_-]{40,50}$/.test(raw)) return json({success:false,error:"رمز QR غير صحيح"},400,origin);
     const hash=await sha256Hex(raw);
+    // Read the minimal customer display fields before consuming the token.
+    // This avoids burning a valid QR if a customer/profile lookup fails.
+    const {data:tokenRow,error:lookupError}=await db.from("customer_points_qr_tokens")
+      .select("customer_id,expires_at").eq("token_hash",hash)
+      .is("consumed_at",null).gt("expires_at",new Date().toISOString()).maybeSingle();
+    if(lookupError) throw lookupError;
+    if(!tokenRow) return json({success:false,error:"الرمز منتهي أو مستخدم بالفعل أو غير صالح"},409,origin);
+    const {data:customer,error:customerError}=await db.from("customers")
+      .select("user_id,phone").eq("id",tokenRow.customer_id).maybeSingle();
+    if(customerError) throw customerError;
+    if(!customer) return json({success:false,error:"حساب العميل غير موجود"},404,origin);
+    const {data:profile,error:profileError}=await db.from("profiles")
+      .select("full_name").eq("id",customer.user_id).maybeSingle();
+    if(profileError) throw profileError;
     const now=new Date().toISOString();
     // Atomic one-time consume: concurrent scans cannot both succeed.
     const {data:consumed,error:consumeError}=await db.from("customer_points_qr_tokens")
@@ -60,13 +74,6 @@ Deno.serve(async req=>{
       .select("customer_id,expires_at").maybeSingle();
     if(consumeError) throw consumeError;
     if(!consumed) return json({success:false,error:"الرمز منتهي أو مستخدم بالفعل أو غير صالح"},409,origin);
-    const {data:customer,error:customerError}=await db.from("customers")
-      .select("user_id,phone").eq("id",consumed.customer_id).maybeSingle();
-    if(customerError) throw customerError;
-    if(!customer) return json({success:false,error:"حساب العميل غير موجود"},404,origin);
-    const {data:profile,error:profileError}=await db.from("profiles")
-      .select("full_name").eq("id",customer.user_id).maybeSingle();
-    if(profileError) throw profileError;
     const phone=String(customer.phone||"");
     return json({
       success:true,
