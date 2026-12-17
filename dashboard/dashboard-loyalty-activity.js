@@ -43,7 +43,9 @@
         let start=from?new Date(from+'T00:00:00').getTime():-Infinity,end=to?new Date(to+'T00:00:00').getTime()+86400000:Infinity;
         return rows.filter(x=>{const t=new Date(x.createdAt).getTime();return t>=start&&t<end&&(!branch||String(x.branchId)===branch)&&(!kind||x.kindKey===kind)&&(!employee||String(x.employeeId)===employee)&&(!q||[x.customer.name,x.customer.phone,x.invoice,x.employee,x.branch].some(v=>String(v||'').toLowerCase().includes(q)))});
       };
-      let operationsExpanded=true;\n      const setOperationsExpanded=expanded=>{operationsExpanded=expanded;const panel=document.getElementById('laOperationsContent'),button=document.getElementById('laToggleOperations'),label=document.getElementById('laToggleOperationsLabel');if(panel)panel.hidden=!expanded;if(button)button.setAttribute('aria-expanded',String(expanded));if(label)label.textContent=expanded?'إخفاء العمليات':'عرض العمليات';};\n      const draw=()=>{
+      let operationsExpanded=true;
+      const setOperationsExpanded=expanded=>{operationsExpanded=expanded;const panel=document.getElementById('laOperationsContent'),button=document.getElementById('laToggleOperations'),label=document.getElementById('laToggleOperationsLabel');if(panel)panel.hidden=!expanded;if(button)button.setAttribute('aria-expanded',String(expanded));if(label)label.textContent=expanded?'إخفاء العمليات':'عرض العمليات';};
+      const draw=()=>{
         const list=filtered(),issued=list.filter(x=>x.kindKey==='award'),used=list.filter(x=>x.kindKey==='redeem');
         const sum=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);
         const customersCount=new Set(list.map(x=>String(x.customerId)).filter(Boolean)).size;
@@ -55,13 +57,15 @@
         document.getElementById('laCount').textContent='عدد العمليات المعروضة: '+num(list.length);
         document.getElementById('laTable').innerHTML=list.length?'<table class="la-table"><thead><tr><th>التاريخ</th><th>العملية</th><th>الفرع</th><th>العميل</th><th>الموبايل</th><th>الفاتورة</th><th>قيمة الفاتورة</th><th>النقاط</th><th>الخصم</th><th>الموظف</th></tr></thead><tbody>'+list.map(x=>'<tr><td>'+dateTime(x.createdAt)+'</td><td><span class="la-pill '+(x.kindKey==='redeem'?'redeem':'')+'">'+x.kind+'</span></td><td>'+esc(x.branch)+'</td><td>'+esc(x.customer.name)+'</td><td>'+esc(x.customer.phone)+'</td><td>'+esc(x.invoice||'—')+'</td><td>'+money(x.invoiceAmount)+'</td><td>'+num(x.points)+'</td><td>'+money(x.discount)+'</td><td>'+esc(x.employee)+'</td></tr>').join('')+'</tbody></table>':'<div class="la-empty">لا توجد عمليات مطابقة للفلاتر.</div>';
       };
-      ids.forEach(id=>document.getElementById(id).addEventListener('input',draw));\n      document.getElementById('laToggleOperations').onclick=()=>setOperationsExpanded(!operationsExpanded);
+      ids.forEach(id=>document.getElementById(id).addEventListener('input',draw));
+      document.getElementById('laToggleOperations').onclick=()=>setOperationsExpanded(!operationsExpanded);
       document.getElementById('laRefresh').onclick=()=>window.loyaltyActivityReport();
       document.getElementById('laReset').onclick=()=>{ids.forEach(id=>document.getElementById(id).value='');draw()};
       document.getElementById('laCsv').onclick=()=>{
         const list=filtered(),headers=['التاريخ','نوع العملية','الفرع','العميل','الموبايل','رقم الفاتورة','قيمة الفاتورة','النقاط','الخصم','الموظف'];
         const cells=list.map(x=>[dateTime(x.createdAt),x.kind,x.branch,x.customer.name,x.customer.phone,x.invoice,x.invoiceAmount,x.points,x.discount,x.employee]);
-        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r
+');
         const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='alban-falahi-loyalty-report.csv';a.click();URL.revokeObjectURL(url);
       };
       draw();
