@@ -44,7 +44,8 @@
         return rows.filter(x=>{const t=new Date(x.createdAt).getTime();return t>=start&&t<end&&(!branch||String(x.branchId)===branch)&&(!kind||x.kindKey===kind)&&(!employee||String(x.employeeId)===employee)&&(!q||[x.customer.name,x.customer.phone,x.invoice,x.employee,x.branch].some(v=>String(v||'').toLowerCase().includes(q)))});
       };
       let operationsExpanded=true;
-      const setOperationsExpanded=expanded=>{operationsExpanded=expanded;const panel=document.getElementById('laOperationsContent'),button=document.getElementById('laToggleOperations'),label=document.getElementById('laToggleOperationsLabel');if(panel)panel.hidden=!expanded;if(button)button.setAttribute('aria-expanded',String(expanded));if(label)label.textContent=expanded?'إخفاء العمليات':'عرض العمليات';};\n      const draw=()=>{
+      const setOperationsExpanded=expanded=>{operationsExpanded=expanded;const panel=document.getElementById('laOperationsContent'),button=document.getElementById('laToggleOperations'),label=document.getElementById('laToggleOperationsLabel');if(panel)panel.hidden=!expanded;if(button)button.setAttribute('aria-expanded',String(expanded));if(label)label.textContent=expanded?'إخفاء العمليات':'عرض العمليات';};
+      const draw=()=>{
         const list=filtered(),issued=list.filter(x=>x.kindKey==='award'),used=list.filter(x=>x.kindKey==='redeem');
         const sum=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);
         const customersCount=new Set(list.map(x=>String(x.customerId)).filter(Boolean)).size;
@@ -63,7 +64,8 @@
       document.getElementById('laCsv').onclick=()=>{
         const list=filtered(),headers=['التاريخ','نوع العملية','الفرع','العميل','الموبايل','رقم الفاتورة','قيمة الفاتورة','النقاط','الخصم','الموظف'];
         const cells=list.map(x=>[dateTime(x.createdAt),x.kind,x.branch,x.customer.name,x.customer.phone,x.invoice,x.invoiceAmount,x.points,x.discount,x.employee]);
-        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r
+');
         const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='alban-falahi-loyalty-report.csv';a.click();URL.revokeObjectURL(url);
       };
       draw();
