@@ -64,8 +64,7 @@
       document.getElementById('laCsv').onclick=()=>{
         const list=filtered(),headers=['التاريخ','نوع العملية','الفرع','العميل','الموبايل','رقم الفاتورة','قيمة الفاتورة','النقاط','الخصم','الموظف'];
         const cells=list.map(x=>[dateTime(x.createdAt),x.kind,x.branch,x.customer.name,x.customer.phone,x.invoice,x.invoiceAmount,x.points,x.discount,x.employee]);
-        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r
-');
+        const csv='\uFEFF'+[headers,...cells].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
         const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='alban-falahi-loyalty-report.csv';a.click();URL.revokeObjectURL(url);
       };
       draw();
