@@ -3,7 +3,8 @@ const SUPA='https://qxwvuxkbcghbkztjrzon.supabase.co',KEY='sb_publishable_JI9lC4
 const AUTH=SUPA+'/functions/v1/shop-auth',API=SUPA+'/functions/v1/branch-alerts';
 const cfg={smoha:{id:'b1842f05-c352-4737-abf1-a33ff544d3e5',name:'سموحة'},asafra:{id:'ca48bdde-6fb0-4ba6-b279-fbf980cae2df',name:'العصافرة'}};
 const branch=document.body.dataset.branch||'smoha',expected=cfg[branch]||cfg.smoha;
-let session=JSON.parse(localStorage.getItem('branch_alert_session_'+branch)||'null'),soundTimer=null,ctx=null,alarmOscillator=null,alarmGain=null;
+let session=(()=>{try{return JSON.parse(localStorage.getItem('branch_alert_session_'+branch)||'null')}catch{return null}})(),soundTimer=null,ctx=null,alarmOscillator=null,alarmGain=null;
+if(!session||typeof session.access_token!=='string')session=null;
 const soundPrefKey='branch_alert_sound_enabled_'+branch;
 let soundEnabled=localStorage.getItem(soundPrefKey)==='1',lastSnapshot=null,polling=false;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
