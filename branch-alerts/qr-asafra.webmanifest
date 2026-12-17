@@ -1,0 +1,31 @@
+{
+  "id": "/branch-alerts/qr-scan.html?branch=asafra",
+  "name": "ماسح QR - ألبان فلاحي العصافرة",
+  "short_name": "ماسح العصافرة",
+  "description": "ماسح بطاقات ونقاط عملاء فرع العصافرة - ألبان فلاحي",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/branch-alerts/qr-scan.html?branch=asafra",
+  "scope": "/branch-alerts/",
+  "display": "standalone",
+  "display_override": [
+    "standalone"
+  ],
+  "orientation": "portrait",
+  "background_color": "#f3f6f8",
+  "theme_color": "#176b53",
+  "icons": [
+    {
+      "src": "/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#176b53"><title>مسح بطاقة العضوية | ألبان فلاحي</title>
+<meta name="theme-color" content="#176b53"><link rel="manifest" id="qrManifest" href="/branch-alerts/qr-smoha.webmanifest"><title>مسح بطاقة العضوية | ألبان فلاحي</title><script>document.getElementById("qrManifest").href=new URLSearchParams(location.search).get("branch")==="asafra"?"/branch-alerts/qr-asafra.webmanifest":"/branch-alerts/qr-smoha.webmanifest";</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#172b24;font-family:Tahoma,Arial,sans-serif;padding:16px}
 .wrap{max-width:560px;margin:0 auto}.card{background:#fff;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 5px 20px #102a1b12}
@@ -25,6 +25,7 @@ input{width:100%;padding:13px;border:1px solid #ccd8d1;border-radius:10px;font:i
 <div id="authNotice" class="status bad hidden"></div>
 <video id="video" muted playsinline class="hidden"></video>
 <div class="actions">
+<button id="installBtn" class="secondary" type="button">تثبيت التطبيق</button>
 <button id="startBtn" disabled>تشغيل الكاميرا</button>
 <button id="stopBtn" class="secondary" disabled>إيقاف الكاميرا</button>
 </div>
@@ -49,7 +50,7 @@ const cfg={smoha:{name:'سموحة',id:'b1842f05-c352-4737-abf1-a33ff544d3e5'},a
 const selected=cfg[branch],$=id=>document.getElementById(id);
 $('branchName').textContent=selected?.name||'غير محدد';
 const sessionKey='branch_alert_session_'+branch;
-let session=null,reader=null,controls=null,working=false,verifiedCustomerId=null;
+let session=null,reader=null,controls=null,working=false,verifiedCustomerId=null,deferredInstallPrompt=null;
 try{session=JSON.parse(localStorage.getItem(sessionKey)||'null')}catch{}
 function saveSession(value){session=value;localStorage.setItem(sessionKey,JSON.stringify(session))}
 async function refreshSession(){
@@ -147,6 +148,10 @@ async function start(){
  }catch(e){status('تعذر فتح الكاميرا. تأكد من السماح باستخدام الكاميرا وأن الصفحة تعمل عبر HTTPS.','bad');stop();$('startBtn').disabled=false}
 }
 $('startBtn').onclick=start;$('stopBtn').onclick=()=>{stop();status('تم إيقاف الكاميرا');$('startBtn').disabled=false};
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event;$('installBtn').classList.remove('hidden')});
+window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;$('installBtn').classList.add('hidden');status('تم تثبيت ماسح '+(selected?.name||'الفرع')+' على الجهاز.','ok')});
+$('installBtn').onclick=async()=>{if(deferredInstallPrompt){deferredInstallPrompt.prompt();const choice=await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;if(choice?.outcome==='accepted')$('installBtn').classList.add('hidden');return}status('لتثبيت التطبيق: افتح الصفحة في Google Chrome، ثم اضغط قائمة (⋮) واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».','ok')};
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/branch-alerts/sw.js',{scope:'/branch-alerts/'}).catch(error=>console.warn('QR PWA service worker registration failed',error)));}
 $('scanAgain').onclick=()=>{$('result').style.display='none';start()};
 $('loginBtn').onclick=login;
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
