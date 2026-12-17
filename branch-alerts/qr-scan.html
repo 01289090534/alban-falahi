@@ -36,7 +36,7 @@ input{width:100%;padding:13px;border:1px solid #ccd8d1;border-radius:10px;font:i
 </section>
 <section class="card">
 <p class="small">كل رمز QR صالح يُستخدم مرة واحدة فقط. بعد التحقق، يمكن للموظف إضافة نقاط فاتورة الصالة أو خصم النقاط من رصيد العميل. لا يتم تعديل طلبات الموقع.</p>
-<a id="loginLink" href="/branch-alerts/smoha/">فتح صفحة دخول الموظف</a>
+<a id="loginLink" href="/branch-alerts/smoha/">تسجيل دخول الموظف ثم الرجوع للمسح</a>
 </section>
 </main>
 <script src="https://unpkg.com/@zxing/browser@0.1.5"></script>
@@ -46,7 +46,7 @@ const params=new URLSearchParams(location.search),branch=params.get('branch')||'
 const cfg={smoha:{name:'سموحة',id:'b1842f05-c352-4737-abf1-a33ff544d3e5'},asafra:{name:'العصافرة',id:'ca48bdde-6fb0-4ba6-b279-fbf980cae2df'}};
 const selected=cfg[branch],$=id=>document.getElementById(id);
 $('branchName').textContent=selected?.name||'غير محدد';
-$('loginLink').href=branch==='asafra'?'/branch-alerts/asafra/':'/branch-alerts/smoha/';
+$('loginLink').href=branch==='asafra'?'/branch-alerts/asafra/?return=qr-scan':'/branch-alerts/smoha/?return=qr-scan';
 const sessionKey='branch_alert_session_'+branch;
 let session=null,reader=null,controls=null,working=false,verifiedCustomerId=null;
 try{session=JSON.parse(localStorage.getItem(sessionKey)||'null')}catch{}
