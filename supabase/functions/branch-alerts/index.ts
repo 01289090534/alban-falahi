@@ -53,16 +53,18 @@ Deno.serve(async req=>{
    const now=new Date();
    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23'}).formatToParts(now);
    const part=(t:string)=>parts.find(p=>p.type===t)?.value||'';
-   const localDate=part('year')+'-'+part('month')+'-'+part('day'), localTime=part('hour')+':'+part('minute');
+   const localDate=part('year')+'-'+part('month')+'-'+part('day'), localTime=part('hour')+':'+part('minute'), localDay=new Date(localDate+'T12:00:00Z').getUTCDay();
    const {data:due,error}=await db.from('branch_alerts').select('*').eq('is_active',true).eq('schedule_time',localTime);
    if(error)throw error;let created=0,reminded=0;const pushResults:any[]=[];
    for(const al of due||[]){
     if(al.schedule_date&&al.schedule_date!==localDate)continue;
+    const repeatDays=Array.isArray(al.repeat_days)?al.repeat_days.map(Number):[];
+    if(repeatDays.length&&!repeatDays.includes(localDay))continue;
     const runAt=new Date(now);runAt.setSeconds(0,0);
     const {data:run,error:re}=await db.from('branch_alert_runs').insert({alert_id:al.id,branch_id:al.branch_id,scheduled_for:runAt.toISOString()}).select().maybeSingle();
     if(re){if(!String(re.code||'').includes('23505'))console.error(re);continue;}
     created++; const push=await pushBranch(al.branch_id,'🔔 '+al.title,al.body,'branch-alert-'+run.id);pushResults.push({branch_id:al.branch_id,run_id:run.id,...push});
-    if(!al.repeat_daily)await db.from('branch_alerts').update({is_active:false,updated_at:now.toISOString()}).eq('id',al.id);
+    if(!al.repeat_daily&&!repeatDays.length)await db.from('branch_alerts').update({is_active:false,updated_at:now.toISOString()}).eq('id',al.id);
    }
    const cutoff=new Date(now.getTime()-5*60*1000).toISOString();
    const {data:pending,error:pe}=await db.from('branch_alert_runs').select('id,branch_id,alert_id,branch_alerts(title,body)').is('reminder_sent_at',null).lte('scheduled_for',cutoff).limit(100);
@@ -108,12 +110,16 @@ Deno.serve(async req=>{
   if(action==='save_alert'){
    const title=String(b.title||'').trim(),body=String(b.body||'').trim(),time=String(b.schedule_time||'');
    const branchIds=Array.isArray(b.branch_ids)?b.branch_ids:[];
+   const repeatDays=Array.isArray(b.repeat_days)?b.repeat_days.map(Number):null;
+   if(Array.isArray(b.repeat_days)&&(!repeatDays.length||repeatDays.some((x:number)=>!Number.isInteger(x)||x<0||x>6)||new Set(repeatDays).size!==repeatDays.length))return json({error:'اختار أيامًا صحيحة للتكرار'},400);
    if(!title||!time||!branchIds.length)return json({error:'اكتب اسم التنبيه وحدد الموعد والفروع'},400);
    if(b.id){
     const {data:old,error:oe}=await db.from('branch_alerts').select('id').eq('id',b.id).maybeSingle();if(oe||!old)return json({error:'التنبيه غير موجود'},404);
-    const {data,error}=await db.from('branch_alerts').update({title,body,schedule_time:time,schedule_date:b.schedule_date||null,repeat_daily:!!b.repeat_daily,is_active:b.is_active!==false,updated_at:new Date().toISOString()}).eq('id',b.id).select().single();if(error)throw error;return json({success:true,alert:data});
+    const patch:any={title,body,schedule_time:time,schedule_date:b.schedule_date||null,repeat_daily:!!b.repeat_daily,is_active:b.is_active!==false,updated_at:new Date().toISOString()};
+    if(Object.prototype.hasOwnProperty.call(b,'repeat_days'))patch.repeat_days=b.repeat_daily?null:repeatDays;
+    const {data,error}=await db.from('branch_alerts').update(patch).eq('id',b.id).select().single();if(error)throw error;return json({success:true,alert:data});
    }
-   const rows=branchIds.map((branch_id:string)=>({title,body,branch_id,schedule_time:time,schedule_date:b.schedule_date||null,repeat_daily:!!b.repeat_daily,created_by:a.user.id}));
+   const rows=branchIds.map((branch_id:string)=>({title,body,branch_id,schedule_time:time,schedule_date:b.schedule_date||null,repeat_daily:!!b.repeat_daily,repeat_days:b.repeat_daily?null:repeatDays,created_by:a.user.id}));
    const {data,error}=await db.from('branch_alerts').insert(rows).select();if(error)throw error;return json({success:true,alerts:data});
   }
   if(action==='delete_alert'){
