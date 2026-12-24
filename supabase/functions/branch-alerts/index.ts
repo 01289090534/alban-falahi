@@ -22,7 +22,7 @@ async function pushBranch(branchId:string,title:string,body:string,tag:string,ur
  const {data:subs,error}=await db.from('shop_push_subscriptions').select('id,endpoint,p256dh,auth').eq('branch_id',branchId);
  if(error)throw error; let sent=0,failed=0;
  for(const s of subs||[]){try{await webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth}},JSON.stringify({title,body,tag,url:urlPath}),{TTL:300});sent++;}
- catch(e){failed++;const status=Number((e as any)?.statusCode||0);console.error('branch push delivery failed',{branchId,status,message:String((e as any)?.body|| (e as any)?.message||e)});if(status===404||status===410)await db.from('shop_push_subscriptions').delete().eq('id',s.id);}}
+ catch(e){failed++;const status=Number((e as any)?.statusCode||0);console.error('branch push delivery failed',{branchId,status,message:String((e as any)?.body|| (e as any)?.message||e)});if(status===401||status===403||status===404||status===410)await db.from('shop_push_subscriptions').delete().eq('id',s.id);}}
  return {sent,failed};
 }
 async function adminAction(a:any,action:string){
