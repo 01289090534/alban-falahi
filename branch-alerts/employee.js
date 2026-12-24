@@ -34,7 +34,7 @@ async function home(isPoll=false){
  let savedValues=[];
  try{const d=await load();connectionStatus(true);if(d.branch_id!==expected.id)throw Error('حساب الموظف لا يتبع الفرع المحدد');
  const alerts=d.alerts||[],lists=d.lists||[];
- if(Notification.permission==='granted'&&Date.now()-lastPushSyncAt>300000)syncPush(false);
+ if('Notification'in window&&Notification.permission==='granted'&&Date.now()-lastPushSyncAt>300000)syncPush(false);
  const snapshot=JSON.stringify({alerts:alerts.map(x=>x.id),lists:lists.map(x=>[x.id,x.submitted_at])});
  const previous=lastSnapshot;lastSnapshot=snapshot;
  if(isPoll&&snapshot===previous)return;
