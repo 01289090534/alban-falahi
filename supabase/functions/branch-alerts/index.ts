@@ -179,7 +179,7 @@ Deno.serve(async req=>{
   if(action==='subscribe'){
    const sub=b.subscription||{};const endpoint=String(sub.endpoint||''),p256dh=String(sub.keys?.p256dh||''),auth=String(sub.keys?.auth||'');
    if(!endpoint||!p256dh||!auth||!a.role.branch_id)return json({error:'بيانات الاشتراك ناقصة'},400);
-   const {error}=await db.from('shop_push_subscriptions').upsert({user_id:a.user.id,branch_id:a.role.branch_id,endpoint,p256dh,auth,updated_at:new Date().toISOString()},{onConflict:'user_id,endpoint'});if(error)throw error;return json({success:true});
+   const previousEndpoint=String(b.previous_endpoint||'');if(previousEndpoint&&previousEndpoint!==endpoint){const {error:de}=await db.from('shop_push_subscriptions').delete().eq('user_id',a.user.id).eq('endpoint',previousEndpoint);if(de)throw de;}const {error}=await db.from('shop_push_subscriptions').upsert({user_id:a.user.id,branch_id:a.role.branch_id,endpoint,p256dh,auth,updated_at:new Date().toISOString()},{onConflict:'user_id,endpoint'});if(error)throw error;return json({success:true});
   }
   if(action==='push_key'){const c=await pushConfig();return json({public_key:c.vapid_public_key});}
   return json({error:'عملية غير معروفة'},400);
