@@ -22,7 +22,7 @@ async function pushBranch(branchId:string,title:string,body:string,tag:string,ur
  const {data:subs,error}=await db.from('shop_push_subscriptions').select('id,endpoint,p256dh,auth').eq('branch_id',branchId);
  if(error)throw error; let sent=0,failed=0;
  for(const s of subs||[]){try{await webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth}},JSON.stringify({title,body,tag,url:urlPath}),{TTL:300});sent++;}
- catch(e){failed++;const status=Number((e as any)?.statusCode||0);console.error('branch push delivery failed',{branchId,status,message:String((e as any)?.body|| (e as any)?.message||e)});if(status===401||status===403||status===404||status===410)await db.from('shop_push_subscriptions').delete().eq('id',s.id);}}
+ catch(e){failed++;const status=Number((e as any)?.statusCode||0);console.error('branch push delivery failed',{branchId,status,message:String((e as any)?.body|| (e as any)?.message||e)});if(status===404||status===410){const {error:deleteError}=await db.from('shop_push_subscriptions').delete().eq('id',s.id);if(deleteError)console.error('could not remove expired push subscription',{branchId,error:deleteError.message});}}}
  return {sent,failed};
 }
 async function adminAction(a:any,action:string){
@@ -70,16 +70,27 @@ Deno.serve(async req=>{
    const {data:pending,error:pe}=await db.from('branch_alert_runs').select('id,branch_id,alert_id,branch_alerts(title,body)').is('reminder_sent_at',null).lte('scheduled_for',cutoff).limit(100);
    if(pe)throw pe;
    for(const run of pending||[]){
-    const {data:employees}=await db.from('user_roles').select('user_id').eq('branch_id',run.branch_id).in('role',['branch_employee','branch_manager']);
+    const {data:employees,error:employeesError}=await db.from('user_roles').select('user_id').eq('branch_id',run.branch_id).in('role',['branch_employee','branch_manager']);
+    if(employeesError)throw employeesError;
     const ids=(employees||[]).map((x:any)=>x.user_id);
-    const {data:acks}=await db.from('branch_alert_receipts').select('user_id').eq('run_id',run.id);
+    const {data:acks,error:acksError}=await db.from('branch_alert_receipts').select('user_id').eq('run_id',run.id);
+    if(acksError)throw acksError;
     const acked=new Set((acks||[]).map((x:any)=>x.user_id));
     if(ids.some((id:string)=>!acked.has(id))){
      const al=(run as any).branch_alerts||{};
-     const push=await pushBranch(run.branch_id,'تذكير: '+(al.title||'تنبيه الفرع'),al.body||'يرجى مراجعة التنبيه','branch-alert-reminder-'+run.id);pushResults.push({branch_id:run.branch_id,run_id:run.id,reminder:true,...push});
-     reminded++;
+     const push=await pushBranch(run.branch_id,'تذكير: '+(al.title||'تنبيه الفرع'),al.body||'يرجى مراجعة التنبيه','branch-alert-reminder-'+run.id);
+     pushResults.push({branch_id:run.branch_id,run_id:run.id,reminder:true,...push});
+     if(push.sent>0){
+      const {error:markError}=await db.from('branch_alert_runs').update({reminder_sent_at:now.toISOString()}).eq('id',run.id);
+      if(markError)throw markError;
+      reminded++;
+     }else{
+      console.warn('branch alert reminder was not delivered; keeping it pending for retry',{runId:run.id,branchId:run.branch_id,failed:push.failed});
+     }
+    }else{
+     const {error:markError}=await db.from('branch_alert_runs').update({reminder_sent_at:now.toISOString()}).eq('id',run.id);
+     if(markError)throw markError;
     }
-    await db.from('branch_alert_runs').update({reminder_sent_at:now.toISOString()}).eq('id',run.id);
    }
    return json({success:true,created,reminded,pushResults});
   }
